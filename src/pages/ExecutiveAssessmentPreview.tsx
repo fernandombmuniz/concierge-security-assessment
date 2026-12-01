@@ -1,3 +1,6 @@
+import InternalBriefingButton from '../components/InternalBriefingButton';
+import { useReportContact } from '../lib/report-contact';
+import { calculateExecutiveResult, EXECUTIVE_METHODOLOGY } from '../lib/executive-assessment-model';
 import AssessmentLuminaReport from '../components/AssessmentLuminaReport';
 import { buildExecutiveAssessmentReport } from '../lib/assessment-report';
 import { useEffect, useMemo, useState } from 'react';
@@ -136,6 +139,7 @@ type ExecutiveApiResponse = {
   completedAt?: string;
   notification?: { sent?: boolean; alreadySent?: boolean; reason?: string };
   answers?: Record<string, unknown>;
+  methodologyVersion?: string;
 };
 
 function executiveApiUrl() {
@@ -221,9 +225,9 @@ type ExecutiveResultChapter = 'overview' | 'findings' | 'impact' | 'actions';
 
 const executiveResultChapters: Array<{ key: ExecutiveResultChapter; label: string; shortLabel: string }> = [
   { key: 'overview', label: 'Visão geral', shortLabel: 'Visão geral' },
-  { key: 'findings', label: 'O que encontramos', shortLabel: 'Achados' },
-  { key: 'impact', label: 'O que isso significa', shortLabel: 'Impacto' },
-  { key: 'actions', label: 'Por onde começar', shortLabel: 'Ações' },
+  { key: 'impact', label: 'Perguntas e impacto', shortLabel: 'Perguntas' },
+  { key: 'findings', label: 'Prioridades explicadas', shortLabel: 'Achados' },
+  { key: 'actions', label: 'Converse com a Concierge', shortLabel: 'Conversa' },
 ];
 
 function joinLabels(labels: string[]) {
@@ -271,16 +275,16 @@ function executiveTransitionCopy(nextChapter: ExecutiveResultChapter | undefined
 
   if (nextChapter === 'findings') {
     return {
-      title: 'Confira agora os pontos que mais chamaram atenção neste diagnóstico',
-      body: 'A próxima parte mostra, de forma direta, onde o ambiente parece mais exposto e por que isso merece uma conversa mais objetiva.',
+      title: 'Entenda as prioridades e o apoio possível',
+      body: 'A próxima parte explica o significado das respostas e como a Concierge pode apoiar sua equipe.',
       button: 'O que encontramos',
     };
   }
 
   if (nextChapter === 'impact') {
     return {
-      title: 'Agora veja o que esses sinais podem representar para o negócio',
-      body: 'A próxima leitura conecta os achados ao impacto operacional, financeiro e de continuidade.',
+      title: 'As perguntas que ajudam a aprofundar o cenário',
+      body: 'As próximas perguntas mostram o que esclarecer com a equipe antes de definir a evolução.',
       button: 'O que isso significa',
     };
   }
@@ -297,6 +301,7 @@ export default function ExecutiveAssessmentPreview() {
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<ExecutiveAnswers>(initialAnswers);
+  const [methodologyVersion, setMethodologyVersion] = useState(EXECUTIVE_METHODOLOGY);
   const [completed, setCompleted] = useState(false);
   const [isPdfGenerating, setIsPdfGenerating] = useState(false);
   const pdfMode = false; // A exportação agora usa um documento executivo separado.
@@ -306,6 +311,7 @@ export default function ExecutiveAssessmentPreview() {
   const [isStartingRemote, setIsStartingRemote] = useState(false);
   const [isSubmittingRemote, setIsSubmittingRemote] = useState(false);
   const [remoteStatus, setRemoteStatus] = useState<string | null>(null);
+  const [emailPending, setEmailPending] = useState(false);
 
   const internalReportToken = typeof window !== 'undefined'
     ? new URLSearchParams(window.location.search).get('internalReport')
@@ -320,6 +326,7 @@ export default function ExecutiveAssessmentPreview() {
     ? new URLSearchParams(window.location.search).get('src') || 'executive'
     : 'executive';
 
+  const contactState=useReportContact(completed?(remoteSession?.assessmentId??null):null,completed?(remoteSession?.editToken??null):null,internalReportToken);
   const contact = executiveRef === 'fernando'
     ? { name: 'Fernando Muniz', email: 'fernando.muniz@concierge.seg.br' }
     : null;
@@ -354,6 +361,7 @@ export default function ExecutiveAssessmentPreview() {
         }
 
         const loaded = executiveAnswersFromRemote(response.answers);
+        setMethodologyVersion(response.methodologyVersion === EXECUTIVE_METHODOLOGY ? EXECUTIVE_METHODOLOGY : 'v4.5-executive');
         setAnswers(loaded);
         setAnswered(new Set(Object.keys(loaded) as Array<keyof ExecutiveAnswers>));
         setPrivacyAcknowledged(true);
@@ -436,150 +444,7 @@ export default function ExecutiveAssessmentPreview() {
     });
   };
 
-  const result = useMemo(() => {
-    const protection = avg(scoreMap.protection[answers.protection], scoreMap.itOwner[answers.itOwner]);
-    const continuity = scoreMap.backup[answers.backup];
-    const identity = scoreMap.mfa[answers.mfa];
-    const response = avg(scoreMap.afterHours[answers.afterHours], scoreMap.itOwner[answers.itOwner], scoreMap.ai[answers.aiGovernance]);
-    const overall = avg(protection, continuity, identity, response);
-
-    const areas = [
-      { key: 'protection', label: 'Proteção do ambiente', score: protection },
-      { key: 'continuity', label: 'Dados e continuidade', score: continuity },
-      { key: 'identity', label: 'Contas e acessos', score: identity },
-      { key: 'response', label: 'Resposta e governança', score: response },
-    ].sort((a, b) => a.score - b.score);
-
-    const priorities = [
-      answers.backup !== 'tested'
-        ? {
-            area: 'Dados e continuidade',
-            score: continuity,
-            title: 'Confirmar se a empresa consegue recuperar os dados quando precisar',
-            why: answers.backup === 'none'
-              ? 'Sem um processo claro de backup, uma falha, exclusão indevida ou ransomware pode transformar um incidente técnico em paralisação e perda de informação.'
-              : 'Ter cópias reduz risco, mas sem testar a recuperação a empresa ainda não sabe com segurança quanto tempo levaria para voltar a operar.',
-            action: 'Revisar quais informações são essenciais, onde estão as cópias e quando foi realizado o último teste de recuperação.',
-            reference: 'CIS Control 11 · Data Recovery',
-          }
-        : null,
-      answers.afterHours !== 'yes'
-        ? {
-            area: 'Resposta e governança',
-            score: response,
-            title: 'Definir quem pode agir quando um problema acontece fora do expediente',
-            why: 'Incidentes não seguem horário comercial. Se ninguém puder agir quando o problema começa, a empresa pode perder horas importantes antes de conter o impacto e iniciar a recuperação.',
-            action: 'Definir quem recebe o primeiro alerta, quem toma a decisão inicial e como esse contato acontece à noite, em feriados ou fins de semana.',
-            reference: 'CIS Control 17 · Incident Response Management',
-          }
-        : null,
-      answers.mfa !== 'yes'
-        ? {
-            area: 'Contas e acessos',
-            score: identity,
-            title: 'Reforçar a proteção das contas mais importantes',
-            why: 'Uma conta de e-mail, financeiro ou administração comprometida pode abrir caminho para fraude, alteração de pagamentos e acesso a outras informações da empresa. Uma segunda confirmação reduz esse risco.',
-            action: 'Priorizar uma segunda confirmação de acesso em e-mail, sistemas administrativos, financeiro e contas com maior privilégio.',
-            reference: 'CIS Control 6 · Access Control Management',
-          }
-        : null,
-      answers.protection !== 'monitored'
-        ? {
-            area: 'Proteção do ambiente',
-            score: protection,
-            title: 'Entender se a proteção dos computadores é apenas preventiva ou também acompanhada',
-            why: 'Uma proteção básica pode bloquear ameaças conhecidas, mas um comportamento suspeito que passe pela primeira barreira pode continuar ativo sem que ninguém perceba ou investigue rapidamente.',
-            action: 'Validar se há visão central dos computadores, alertas e alguém responsável por analisar os casos relevantes.',
-            reference: 'CIS Control 10 · Malware Defenses',
-          }
-        : null,
-      answers.aiGovernance === 'open' || answers.aiGovernance === 'unknown'
-        ? {
-            area: 'Resposta e governança',
-            score: response,
-            title: 'Criar uma regra simples para o uso de Inteligência Artificial',
-            why: 'Sem orientação, informações internas podem ser enviadas a ferramentas de IA sem que a empresa perceba o risco de exposição ou tratamento de dados pessoais.',
-            action: 'Definir ferramentas permitidas, tipos de informação que não devem ser enviados e quem pode orientar dúvidas dos colaboradores.',
-            reference: 'ANPD · Radar Tecnológico sobre IA Generativa',
-          }
-        : null,
-    ]
-      .filter(Boolean)
-      .sort((a, b) => (a?.score ?? 100) - (b?.score ?? 100))
-      .slice(0, 3) as Array<{
-        area: string;
-        score: number;
-        title: string;
-        why: string;
-        action: string;
-        reference: string;
-      }>;
-
-    const evidenceCandidates = [
-      answers.protection !== 'monitored' || answers.mainConcern === 'invasion'
-        ? {
-            icon: 'ransomware',
-            title: 'Ransomware costuma significar mais do que o valor de um resgate',
-            copy: 'No DBIR 2025 da Verizon, ransomware apareceu em 44% das violações analisadas. Para o negócio, o efeito pode incluir parada, recuperação de sistemas e perda de produtividade.',
-            source: 'Verizon · 2025 Data Breach Investigations Report',
-            href: 'https://www.verizon.com/business/resources/reports/dbir/',
-          }
-        : null,
-      answers.backup !== 'tested'
-        ? {
-            icon: 'backup',
-            title: 'Ter backup e conseguir recuperar são coisas diferentes',
-            copy: 'O NIST recomenda verificar a integridade dos dados de backup antes da restauração. Um teste de recuperação ajuda a descobrir falhas antes de uma emergência.',
-            source: 'NIST CSF 2.0 · Small Business Quick-Start Guide',
-            href: 'https://www.nist.gov/publications/nist-cybersecurity-framework-20-small-business-quick-start-guide',
-          }
-        : null,
-      answers.mfa !== 'yes'
-        ? {
-            icon: 'identity',
-            title: 'Contas continuam sendo uma porta frequente para incidentes',
-            copy: 'No DBIR 2025, abuso de credenciais representou 22% dos vetores conhecidos de acesso inicial. Contas importantes protegidas apenas por senha merecem atenção.',
-            source: 'Verizon · 2025 Data Breach Investigations Report',
-            href: 'https://www.verizon.com/business/resources/reports/dbir/',
-          }
-        : null,
-      answers.afterHours !== 'yes'
-        ? {
-            icon: 'response',
-            title: 'Tempo de resposta também é parte do impacto',
-            copy: 'O NIST trata Responder e Recuperar como funções centrais da segurança e recomenda responsabilidades definidas. Se ninguém puder agir fora do expediente, a resposta pode começar mais tarde.',
-            source: 'NIST CSF 2.0 · Small Business Quick-Start Guide',
-            href: 'https://www.nist.gov/publications/nist-cybersecurity-framework-20-small-business-quick-start-guide',
-          }
-        : null,
-      answers.aiGovernance === 'open' || answers.aiGovernance === 'unknown'
-        ? {
-            icon: 'ai',
-            title: 'IA também pode envolver dados que a empresa precisa proteger',
-            copy: 'A ANPD destaca possíveis ameaças à privacidade e à proteção de dados no uso de IA generativa. Regras simples ajudam a evitar o envio indevido de informações internas.',
-            source: 'ANPD · Radar Tecnológico sobre IA Generativa',
-            href: 'https://www.gov.br/anpd/pt-br/assuntos/noticias/anpd-lanca-versao-ingles-rt-ingles',
-          }
-        : null,
-    ].filter(Boolean).slice(0, 3) as Array<{
-      icon: string;
-      title: string;
-      copy: string;
-      source: string;
-      href: string;
-    }>;
-
-    return {
-      overall,
-      areas,
-      priorities,
-      evidence: evidenceCandidates,
-      impact: impactLabel(answers.operationalImpact),
-      impactLead: impactLead(answers.operationalImpact),
-      recoveryImpact: recoveryImpactText(answers.backup),
-      responseImpact: responseImpactText(answers.afterHours),
-    };
-  }, [answers]);
+  const result = useMemo(() => calculateExecutiveResult(answers, methodologyVersion), [answers, methodologyVersion]);
 
   const overviewSummary = executiveOverviewSummary(
     answers.companyName,
@@ -712,7 +577,7 @@ export default function ExecutiveAssessmentPreview() {
           priorityLabel: weakest?.label || 'Prioridade executiva',
           findings,
           criticalRules: [],
-          methodologyVersion: 'v4.5-executive',
+          methodologyVersion: EXECUTIVE_METHODOLOGY,
           executiveImpact: {
             label: result.impact.label,
             copy: result.impact.copy,
@@ -725,10 +590,13 @@ export default function ExecutiveAssessmentPreview() {
       });
 
       setCompleted(true);
-      if (response.notification?.sent) {
+      if (response.notification?.sent || response.notification?.alreadySent) {
+        setEmailPending(false);
         setRemoteStatus('Resultado concluído e encaminhado ao responsável Concierge.');
-      } else if (executiveRef) {
-        setRemoteStatus('Resultado concluído. O envio por e-mail não foi confirmado pela API.');
+      } else {
+        setEmailPending(true);
+        console.warn('Encaminhamento executivo não confirmado:', { assessmentId: remoteSession.assessmentId, reason: response.notification?.reason || 'notification_missing' });
+        setRemoteStatus('Seu diagnóstico foi salvo e o relatório está disponível. O encaminhamento à Concierge ainda não foi confirmado. Você pode tentar novamente sem refazer as respostas.');
       }
     } catch (error) {
       console.error('Falha ao concluir diagnóstico executivo:', error);
@@ -738,12 +606,30 @@ export default function ExecutiveAssessmentPreview() {
     }
   };
 
+  const retryExecutiveNotification = async () => {
+    if (!remoteSession || isSubmittingRemote) return;
+    setIsSubmittingRemote(true);
+    try {
+      // O backend reconhece o diagnóstico concluído e tenta apenas a notificação.
+      // Não regrava respostas; notificações já aceitas não são reenviadas.
+      const response = await callExecutiveApi({action:'complete', assessmentId:remoteSession.assessmentId, publicToken:remoteSession.editToken});
+      const accepted = Boolean(response.notification?.sent || response.notification?.alreadySent);
+      setEmailPending(!accepted);
+      setRemoteStatus(accepted?'Resultado concluído e encaminhado ao responsável Concierge.':'O relatório continua salvo. O encaminhamento ainda não foi confirmado; tente novamente mais tarde.');
+      if (!accepted) console.warn('Nova tentativa de encaminhamento executivo:', {assessmentId:remoteSession.assessmentId,reason:response.notification?.reason||'notification_missing'});
+    } catch (error) {
+      setEmailPending(true);
+      setRemoteStatus('O relatório continua salvo. Não foi possível confirmar o encaminhamento agora.');
+      console.error('Falha ao tentar encaminhamento executivo:',error);
+    } finally {setIsSubmittingRemote(false);}
+  };
+
   const handleDownloadReport = async () => {
     if (isPdfGenerating) return;
 
     setIsPdfGenerating(true);
     try {
-      await downloadExecutiveReport(buildExecutiveAssessmentReport(answers, result));
+      await downloadExecutiveReport(buildExecutiveAssessmentReport(answers, result, contactState.contact));
     } catch (error) {
       console.error('Falha ao gerar PDF executivo:', error);
       alert('Não foi possível gerar o PDF neste momento. Tente novamente em alguns instantes.');
@@ -753,9 +639,11 @@ export default function ExecutiveAssessmentPreview() {
   };
 
   const reset = () => {
+    setMethodologyVersion(EXECUTIVE_METHODOLOGY);
     setAnswers(initialAnswers);
     setStep(0);
     setCompleted(false);
+    setEmailPending(false);
     setStarted(false);
     setPrivacyAcknowledged(false);
     setAnswered(new Set());
@@ -934,11 +822,11 @@ export default function ExecutiveAssessmentPreview() {
         <div className="relative z-10 mx-auto max-w-6xl">
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-300/[0.10] bg-[#081426]/62 px-4 py-3 backdrop-blur-md">
             <ExecutiveBrandLockup compact />
-            <div className="flex flex-wrap gap-2" data-pdf-ignore="true">
+            <div className="flex flex-wrap gap-2" data-pdf-ignore="true"><InternalBriefingButton token={internalReportToken}/>
               <button
                 type="button"
                 onClick={handleDownloadReport}
-                disabled={isPdfGenerating}
+                disabled={isPdfGenerating || contactState.loading}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-teal-500/25 bg-teal-500/10 px-4 py-2.5 text-sm font-semibold text-teal-200 transition hover:bg-teal-500/15 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isPdfGenerating ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
@@ -957,7 +845,8 @@ export default function ExecutiveAssessmentPreview() {
 
           {remoteStatus && (
             <div className="mt-4 rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-4 py-3 text-xs text-teal-200" data-pdf-ignore="true">
-              {remoteStatus}
+              <p role="status">{remoteStatus}</p>
+              {emailPending && remoteSession && <button type="button" disabled={isSubmittingRemote} onClick={()=>void retryExecutiveNotification()} className="mt-3 rounded-lg border border-teal-400/30 px-3 py-2 font-semibold disabled:opacity-50">{isSubmittingRemote?'Tentando encaminhar...':'Tentar encaminhamento novamente'}</button>}
             </div>
           )}
 
@@ -1010,7 +899,7 @@ export default function ExecutiveAssessmentPreview() {
           </div>
 
           <div data-executive-report="true">
-            <AssessmentLuminaReport model={buildExecutiveAssessmentReport(answers, result)} chapter={activeResultChapter} all={pdfMode} />
+            <AssessmentLuminaReport model={buildExecutiveAssessmentReport(answers, result, contactState.contact)} chapter={activeResultChapter} all={pdfMode} />
           </div>
 
           {!pdfMode && (() => {

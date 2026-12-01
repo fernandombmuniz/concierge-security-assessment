@@ -1,3 +1,4 @@
+import { preparePdfTextLayer, addPdfTextLayer } from './pdf-text-layer';
 import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 
@@ -43,7 +44,7 @@ function paginate(root: HTMLElement): HTMLElement[] {
     if (original.getBoundingClientRect().height <= HEIGHT + 2) { result.push(original); continue; }
     const originalBody = original.querySelector<HTMLElement>('.al-body')!;
     let blocks = Array.from(originalBody.children) as HTMLElement[];
-    const nested = blocks.length === 1 && blocks[0]!.matches('.al-findings,.al-actions,.al-details');
+    const nested = blocks.length === 1 && blocks[0]!.matches('.al-findings,.al-actions,.al-details,.al-control-summary,.al-response-columns');
     const wrapper = nested ? blocks[0]! : null;
     if (wrapper) blocks = Array.from(wrapper.children) as HTMLElement[];
     const pages: HTMLElement[] = [];
@@ -98,7 +99,9 @@ export async function generateAssessmentPdf(source:HTMLElement, options:Assessme
     await waitForAssets(clone); await frame();
     const pages = paginate(clone);
     if(!pages.length) throw new Error('Nenhuma página disponível para exportação.');
+    if(pages.length>6) throw new Error('O conteúdo excedeu o limite de seis páginas. Revise os campos extensos antes de exportar.');
     const pdf = new jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+    await preparePdfTextLayer(pdf);
     pdf.setProperties({title:`Concierge Security Assessment - ${options.companyName || 'Relatório'}`,subject:'Devolutiva Lúmina · Diagnóstico declaratório',author:'Concierge Segurança Digital | QOS Tecnologia',creator:'Concierge Security Assessment'});
     for(let i=0;i<pages.length;i++) {
       const page = pages[i]!;
@@ -110,9 +113,10 @@ export async function generateAssessmentPdf(source:HTMLElement, options:Assessme
       if(looksBlank(canvas)) throw new Error(`A página ${i+1} não foi capturada corretamente. O arquivo não foi baixado.`);
       if(i) pdf.addPage('a4','landscape');
       pdf.addImage(canvas.toDataURL('image/jpeg',0.96),'JPEG',0,0,297,210,undefined,'FAST');
+      addPdfTextLayer(pdf,page,WIDTH,HEIGHT);
       // Keep technical and legal references clickable even though the page is rasterized.
       page.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(link => {
-        if(!/^https?:\/\//i.test(link.href)) return;
+        if(!/^(https?:\/\/|mailto:|tel:)/i.test(link.href)) return;
         for (const box of Array.from(link.getClientRects())) {
           pdf.link((box.left-rect.left)/WIDTH*297,(box.top-rect.top)/HEIGHT*210,box.width/WIDTH*297,box.height/HEIGHT*210,{url:link.href});
         }
@@ -122,7 +126,7 @@ export async function generateAssessmentPdf(source:HTMLElement, options:Assessme
     }
     const date = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Fortaleza'}).format(options.generatedAt ?? new Date());
     pdf.setPage(pages.length);pdf.setFont('helvetica','normal');pdf.setFontSize(6);pdf.setTextColor(157,185,205);
-    pdf.text(`Gerado em ${date} (horario de Brasilia). Informacoes declaradas no Assessment.`,8,207.8);
+    pdf.text(`Gerado em ${date} (horário de Brasília). Informações declaradas no Assessment.`,8,207.8,{renderingMode:'fill'});
     pdf.save(options.fileName);
   } finally { host.remove(); }
 }

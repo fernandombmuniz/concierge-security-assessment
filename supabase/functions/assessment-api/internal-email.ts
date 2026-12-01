@@ -1,3 +1,8 @@
+import { diagnosticConnections, edgeDescription, EDGE_OPTIONS } from '../_shared/diagnostic-story.ts';
+import { diagnosticEditorial } from '../_shared/diagnostic-editorial.ts';
+import { concernContext, concernOrder, displayConcern } from '../_shared/concern-context.ts';
+import { buildRecommendedNextStep } from '../_shared/next-step.ts';
+import { consultativeReadings, consultativeVersion } from '../_shared/consultative-engine.ts';
 /**
  * Briefing interno de e-mail V2 com leitura cruzada e estratégia de reunião. Não altera respostas, notas, relatório público ou PDF.
  * Rótulos copiados das opções dos formulários da base recebida em 25/11/2026.
@@ -7,7 +12,7 @@ interface Field { key: string; question: string; options?: Record<string, string
 export interface InternalEmailInput {
   assessment: Data; answers: Data; calculated: Data;
   manager: { name: string; email: string };
-  reportUrl: string | null; testRecipient?: string | null; executive: boolean;
+  reportUrl: string | null; briefingUrl?: string | null; testRecipient?: string | null; executive: boolean;
 }
 const FIELDS: Record<"full" | "executive", Field[]> = {
   "full": [
@@ -57,6 +62,9 @@ const FIELDS: Record<"full" | "executive", Field[]> = {
         "unknown": "Não sei informar"
       }
     },
+    {"key":"edgeEquipment","question":"O que existe entre os links de internet e a rede da empresa?","options":EDGE_OPTIONS},
+    {"key":"edgeOther","question":"Qual outro equipamento? (opcional)"},
+    {"key":"firewallThreatPrevention","question":"Há prevenção de ameaças ativa na proteção da rede?","options":{"yes":"Sim","partial":"Em parte","no":"Não","unknown":"Não sei informar"}},
     {
       "key": "firewallLevel",
       "question": "Como a empresa protege hoje a conexão com a internet?",
@@ -510,7 +518,7 @@ const domains: Record<string, string> = { network: "Internet e rede", endpoint: 
 const stages = {
   full: [
     ["1. Empresa", ["companyName", "contactName", "contactRole", "contactEmail", "endpointCount", "sites", "itTeamSize", "securityOperationsModel"]],
-    ["2. Internet e rede", ["firewallLevel", "firewallModel", "firewallManagement", "monitoring", "internetLinkCount", "link0", "link1", "vpnUsage", "vpnRemote", "vpnSite", "vlans"]],
+    ["2. Internet e rede", ["edgeEquipment", "edgeOther", "firewallLevel", "firewallModel", "firewallThreatPrevention", "firewallManagement", "monitoring", "internetLinkCount", "link0", "link1", "vpnUsage", "vpnRemote", "vpnSite", "vlans"]],
     ["3. Computadores", ["endpointLevel", "endpointProduct", "endpointManagementModel", "endpointResponse", "assetInventory", "vulnerabilityManagement", "servers"]],
     ["4. Dados e backup", ["dataLocation", "backupLevel", "backupVolumeGb", "maxDowntime", "backupResponsibility", "backupIsolation", "restoreTests", "operationalImpact"]],
     ["5. Contas e resposta", ["mfa", "sharedAccounts", "offboarding", "emailProtection", "incidentResponse", "afterHoursResponse", "aiUsageGovernance", "sensitiveData", "incidentHistory", "mainConcern"]],
@@ -523,18 +531,19 @@ const stages = {
 
 function visible(key: string, a: Data, executive: boolean): boolean {
   if (executive) return true;
-  if (key === "link1") return Number(a.internetLinkCount) > 1;
-  if (key === "vpnRemote") return a.vpnUsage === "yes";
-  if (key === "vpnSite") return Number(a.sites) > 1;
-  if (["endpointProduct", "endpointManagementModel", "endpointResponse"].includes(key)) return !missing(a.endpointLevel) && a.endpointLevel !== "none";
-  if (["backupResponsibility", "backupIsolation", "restoreTests"].includes(key)) return !missing(a.backupLevel) && a.backupLevel !== "none";
+  if (key === "edgeOther") return Array.isArray(a["edgeEquipment"]) && a["edgeEquipment"].includes("other");
+  if (key === "link1") return Number(a["internetLinkCount"]) > 1;
+  if (key === "vpnRemote") return a["vpnUsage"] === "yes";
+  if (key === "vpnSite") return Number(a["sites"]) > 1;
+  if (["endpointProduct", "endpointManagementModel", "endpointResponse"].includes(key)) return !missing(a["endpointLevel"]) && a["endpointLevel"] !== "none";
+  if (["backupResponsibility", "backupIsolation", "restoreTests"].includes(key)) return !missing(a["backupLevel"]) && a["backupLevel"] !== "none";
   return true;
 }
 function fieldValue(f: Field, a: Data, executive: boolean): string {
   let v = a[f.key];
-  if (f.key === "endpointCount") v = a.endpointCount || a.devices;
+  if (f.key === "endpointCount") v = a["endpointCount"] || a["devices"];
   if (f.key === "link0" || f.key === "link1") {
-    v = object(Array.isArray(a.links) ? a.links[f.key === "link0" ? 0 : 1] : null).speedMbps;
+    v = object(Array.isArray(a["links"]) ? a["links"][f.key === "link0" ? 0 : 1] : null)["speedMbps"];
     return Number(v) > 0 ? `${text(v)} Mbps` : "Não informado";
   }
   if (!has(v)) return "Não informado";
@@ -547,6 +556,7 @@ function fieldValue(f: Field, a: Data, executive: boolean): string {
     return n === 0 ? "Não sei informar" : n <= 100 ? "Até 100 GB" : n <= 500 ? "100 a 500 GB" : n <= 1000 ? "500 GB a 1 TB" : n <= 5000 ? "1 a 5 TB" : "Mais de 5 TB";
   }
   if (!executive && f.key === "vlans") return f.options?.[String(Math.min(3, Number(v)))] || "Não foi possível interpretar a resposta salva";
+  if (f.key === "edgeEquipment") return Array.isArray(v) ? v.map(item=>EDGE_OPTIONS[String(item)]||String(item)).join("; ") : edgeDescription(a);
   if (f.options) return f.options[String(v)] || "Resposta de outra versão; confirmar com o respondente";
   if (["endpointCount", "computerCount", "internetSpeedMbps", "internetLinkCount"].includes(f.key) && Number(v) <= 0) return "Não informado";
   if (f.key === "internetSpeedMbps") return `${text(v)} Mbps`;
@@ -646,44 +656,46 @@ function buildMeetingBrief(a: Data, executive: boolean, score: unknown, coverage
   const readings: CrossReading[] = [];
   const scoreKnown = has(score) && Number.isFinite(Number(score));
   const scorePhrase = scoreKnown ? `O indicador geral foi ${text(score)}/100.` : "O indicador geral não está disponível.";
-  const concern = answer("mainConcern", a, executive);
-  const focus = concernFocus(executive ? text(a.mainConcern) : concern);
+  const concern = displayConcern(answer("mainConcern", a, executive));
+  const focus = concernFocus(executive ? text(a["mainConcern"]) : concern);
   const leakConcern = focus.keys.includes("aiGovernance") && focus.keys.includes("protection");
-  const concernKnown = !missing(a.mainConcern) && a.mainConcern !== "unsure";
+  const concernKnown = !missing(a["mainConcern"]) && a["mainConcern"] !== "unsure";
   const good = allTopics.filter(t => t.state === "informed");
   const pending = allTopics.filter(t => t.state === "unknown");
   const attention = allTopics.filter(t => t.state === "attention");
-  const highImpact = a.operationalImpact === "major" || a.operationalImpact === "halt";
+  const highImpact = a["operationalImpact"] === "major" || a["operationalImpact"] === "halt";
   const aText = (key: string) => `“${answer(key, a, executive)}”`;
   const add = (r: CrossReading) => readings.push(r);
 
-  if (!executive && ["edr", "managed_edr"].includes(text(a.endpointLevel)) && ["alerts_only", "none"].includes(text(a.endpointResponse))) {
-    const overloaded = ["generalist_overloaded", "reactive"].includes(text(a.securityOperationsModel));
+  if(!executive && Number(a["sites"])>=2 && a["vpnUsage"]==="no")add({title:"Acesso entre unidades a esclarecer",facts:`${text(a["sites"])} unidades informadas; VPN em uso: ${aText("vpnUsage")}.`,hypothesis:"Unidades podem usar sistemas em nuvem ou funcionar de forma independente. A combinação não comprova contradição nem exige VPN por si só.",strategy:"Entenda onde ficam os sistemas e dados utilizados pelas unidades, como são acessados e quais controles já existem. Compare o relato com o cenário apresentado na reunião, preservando a origem das informações.",question:"Quais serviços as unidades compartilham e como cada equipe acessa esses dados hoje?",contribution:"Avaliar acessos e arquitetura somente após entender as dependências reais.",priority:106});
+
+  if (!executive && ["edr", "managed_edr"].includes(text(a["endpointLevel"])) && ["alerts_only", "none"].includes(text(a["endpointResponse"]))) {
+    const overloaded = ["generalist_overloaded", "reactive"].includes(text(a["securityOperationsModel"]));
     add({ title: "Proteção avançada declarada e capacidade de operação a aprofundar", facts: `${scorePhrase} Proteção dos computadores: ${aText("endpointLevel")}. Tratamento de alertas: ${aText("endpointResponse")}.${overloaded ? ` Rotina da TI: ${aText("securityOperationsModel")}.` : ""}`, hypothesis: "A combinação sugere que a capacidade de acompanhar e usar a proteção pode ser o ponto de atenção. Não demonstra falha do produto nem ausência de recursos na licença.", strategy: "Comece pela rotina de quem recebe os alertas e pelos casos que ficam pendentes. Entenda a capacidade de investigação e contenção antes de discutir troca da ferramenta.", question: "Pode mostrar como foi tratado o último alerta importante, quem atuou e o que acontece quando essa pessoa não está disponível?", contribution: "Se a limitação operacional for confirmada, avaliar gestão e resposta sobre a solução atual ou uma evolução justificada pelo escopo.", priority: 110 + (overloaded ? 5 : 0) });
   }
-  if (!executive && ["ngfw", "managed_ngfw"].includes(text(a.firewallLevel)) && ["none", "reactive_it"].includes(text(a.monitoring))) {
+  if (!executive && ["ngfw", "managed_ngfw"].includes(text(a["firewallLevel"])) && ["none", "reactive_it"].includes(text(a["monitoring"]))) {
     add({ title: "Firewall corporativo informado com acompanhamento limitado", facts: `${scorePhrase} Proteção da internet: ${aText("firewallLevel")}. Acompanhamento dos eventos: ${aText("monitoring")}.`, hypothesis: "O ambiente pode ter recursos que não estão sendo acompanhados com regularidade. As respostas não permitem concluir que o equipamento precise ser substituído.", strategy: "Investigue primeiro serviços ativos, registros disponíveis e responsabilidades pela operação. Identifique o que o equipamento atual já entrega e o que a equipe consegue acompanhar.", question: "Quais eventos do firewall são analisados hoje e como um alerta relevante chega a alguém que possa agir?", contribution: "Avaliar gestão, visibilidade e resposta na borda antes de considerar substituição.", priority: 104 });
   }
-  const backupExists = executive ? ["tested", "exists", "partial"].includes(text(a.backup)) : !missing(a.backupLevel) && a.backupLevel !== "none";
-  const noRestoreProof = executive ? ["exists", "partial", "unknown"].includes(text(a.backup)) : ["never", "unknown"].includes(text(a.restoreTests)) || !has(a.restoreTests);
+  const backupExists = executive ? ["tested", "exists", "partial"].includes(text(a["backup"])) : !missing(a["backupLevel"]) && a["backupLevel"] !== "none";
+  const noRestoreProof = executive ? ["exists", "partial", "unknown"].includes(text(a["backup"])) : ["never", "unknown"].includes(text(a["restoreTests"])) || !has(a["restoreTests"]);
   if (backupExists && noRestoreProof) {
     add({ title: "Cópias declaradas e recuperação ainda a validar", facts: `${scorePhrase} Backup: ${aText(executive ? "backup" : "backupLevel")}.${!executive ? ` Teste de recuperação: ${aText("restoreTests")}.` : ""}${highImpact ? ` Impacto de uma parada: ${aText("operationalImpact")}.` : ""}`, hypothesis: "A existência de cópias não esclarece se os dados e serviços necessários podem ser recuperados no tempo esperado. Informação desconhecida sobre o teste precisa ser confirmada com o responsável.", strategy: "Conduza a conversa a partir de um sistema ou conjunto de dados importante. Peça o último exemplo de recuperação e confronte o tempo observado com a necessidade operacional.", question: "O que vocês precisariam recuperar primeiro e quando conseguiram testar essa recuperação pela última vez?", contribution: "Avaliar cobertura, testes e desenho de recuperação; a necessidade pode estar no processo ou no escopo das cópias.", priority: highImpact ? 113 : 100 });
   }
-  if (!executive && backupExists && ["same_environment", "none"].includes(text(a.backupIsolation)) && (highImpact || a.sensitiveData === "yes")) {
-    add({ title: "Dependência dos dados e separação das cópias", facts: `${scorePhrase} Backup: ${aText("backupLevel")}. Separação: ${aText("backupIsolation")}. Impacto operacional: ${aText("operationalImpact")}.${a.sensitiveData === "yes" ? ` Tratamento de dados pessoais ou sensíveis: ${aText("sensitiveData")}.` : ""}`, hypothesis: "Há motivo para validar se o mesmo incidente poderia atingir os dados principais e as cópias. A resposta não confirma, sozinha, a arquitetura ou o alcance de um possível comprometimento.", strategy: "Peça que o responsável explique onde ficam as cópias e quais credenciais podem alterá-las. Relacione esse desenho aos dados e serviços que o cliente considera essenciais.", question: "Se a conta administrativa ou o ambiente principal fosse comprometido, qual cópia continuaria disponível para recuperação?", contribution: "Avaliar isolamento, imutabilidade e responsabilidades de acesso conforme o desenho confirmado.", priority: 109 });
+  if (!executive && backupExists && ["same_environment", "none"].includes(text(a["backupIsolation"])) && (highImpact || a["sensitiveData"] === "yes")) {
+    add({ title: "Dependência dos dados e separação das cópias", facts: `${scorePhrase} Backup: ${aText("backupLevel")}. Separação: ${aText("backupIsolation")}. Impacto operacional: ${aText("operationalImpact")}.${a["sensitiveData"] === "yes" ? ` Tratamento de dados pessoais ou sensíveis: ${aText("sensitiveData")}.` : ""}`, hypothesis: "Há motivo para validar se o mesmo incidente poderia atingir os dados principais e as cópias. A resposta não confirma, sozinha, a arquitetura ou o alcance de um possível comprometimento.", strategy: "Peça que o responsável explique onde ficam as cópias e quais credenciais podem alterá-las. Relacione esse desenho aos dados e serviços que o cliente considera essenciais.", question: "Se a conta administrativa ou o ambiente principal fosse comprometido, qual cópia continuaria disponível para recuperação?", contribution: "Avaliar isolamento, imutabilidade e responsabilidades de acesso conforme o desenho confirmado.", priority: 109 });
   }
-  if (!executive && backupExists && ["regular", "once"].includes(text(a.restoreTests)) && a.maxDowntime === "4h" && highImpact) {
+  if (!executive && backupExists && ["regular", "once"].includes(text(a["restoreTests"])) && a["maxDowntime"] === "4h" && highImpact) {
     add({ title: "Recuperação testada e tolerância curta de parada", facts: `${scorePhrase} Teste: ${aText("restoreTests")}. Tolerância: ${aText("maxDowntime")}. Impacto: ${aText("operationalImpact")}.`, hypothesis: "O teste declarado é um ponto favorável, mas não informa se todos os serviços necessários voltaram dentro das quatro horas toleradas.", strategy: "Reconheça o teste já realizado e aprofunde o resultado medido, as dependências e a ordem de retomada dos serviços.", question: "No último teste, quanto tempo levou para recuperar o serviço completo e quais dependências ficaram fora da simulação?", contribution: "Avaliar ajustes no plano de recuperação se o tempo medido não atender à necessidade do negócio.", priority: 99 });
   }
-  if (!executive && a.mfa === "yes" && a.sharedAccounts === "yes") {
+  if (!executive && a["mfa"] === "yes" && a["sharedAccounts"] === "yes") {
     add({ title: "MFA informado e uso de contas compartilhadas", facts: `${scorePhrase} Confirmação além da senha: ${aText("mfa")}. Compartilhamento de contas: ${aText("sharedAccounts")}.`, hypothesis: "As duas práticas podem coexistir. A autenticação adicional não resolve, por si só, a identificação individual das ações ou a retirada do acesso de uma pessoa.", strategy: "Entenda quais contas são compartilhadas, por qual motivo e como são controladas. Aprofunde as exceções antes de recomendar uma mudança geral.", question: "Quando alguém sai da equipe, como vocês retiram apenas o acesso dessa pessoa às contas compartilhadas e identificam suas ações anteriores?", contribution: "Avaliar individualização, privilégios e processo de revogação de acessos.", priority: 103 });
   }
-  const monitored = executive ? a.protection === "monitored" : ["managed_soc", "defined_team"].includes(text(a.endpointResponse)) && visible("endpointResponse", a, false);
-  const limitedHours = executive ? ["business_hours", "ad_hoc", "no"].includes(text(a.afterHours)) : ["business_hours", "ad_hoc"].includes(text(a.afterHoursResponse));
+  const monitored = executive ? a["protection"] === "monitored" : ["managed_soc", "defined_team"].includes(text(a["endpointResponse"])) && visible("endpointResponse", a, false);
+  const limitedHours = executive ? ["business_hours", "ad_hoc", "no"].includes(text(a["afterHours"])) : ["business_hours", "ad_hoc"].includes(text(a["afterHoursResponse"]));
   if (monitored && limitedHours) {
     add({ title: "Acompanhamento informado com limites fora do expediente", facts: `${scorePhrase} Acompanhamento: ${aText(executive ? "protection" : "endpointResponse")}. Fora do expediente: ${aText(executive ? "afterHours" : "afterHoursResponse")}.`, hypothesis: "O acompanhamento declarado pode estar restrito a determinados horários ou depender de um acionamento eventual. Isso precisa ser distinguido de uma operação contínua.", strategy: "Reconstrua o caminho de um alerta que começa à noite: percepção, contato, decisão e ação. Verifique quem assume cada etapa e se há cobertura contratada.", question: "Se um alerta importante começar no sábado à noite, quem o percebe e quem consegue conter o problema antes do próximo expediente?", contribution: "Avaliar complemento de cobertura e resposta se houver uma necessidade operacional confirmada.", priority: highImpact ? 110 : 102 });
   }
-  if (executive && ["outsourced", "shared"].includes(text(a.itOwner)) && a.afterHours === "yes") {
+  if (executive && ["outsourced", "shared"].includes(text(a["itOwner"])) && a["afterHours"] === "yes") {
     add({ title: "TI terceirizada e acionamento fora do expediente", facts: `${scorePhrase} Responsável pela TI: ${aText("itOwner")}. Fora do expediente: ${aText("afterHours")}.`, hypothesis: "Existe um canal de apoio declarado, mas o questionário não confirma se o contrato inclui detecção, investigação e contenção de incidentes ou somente suporte técnico.", strategy: "Mapeie o escopo do parceiro atual e reconheça o que já está atendido. Busque entender eventual necessidade complementar, sem presumir insatisfação ou recomendar substituição.", question: "O parceiro atual acompanha alertas de segurança e pode executar contenção fora do expediente? Como esse atendimento está combinado?", contribution: "Avaliar complementaridade na operação de segurança apenas se aparecer uma lacuna de escopo ou cobertura.", priority: 72 });
   }
   if (scoreKnown && Number(score) >= 80 && leakConcern && good.length >= 2) {
@@ -706,8 +718,17 @@ function buildMeetingBrief(a: Data, executive: boolean, score: unknown, coverage
     const selected = [...attention, ...pending, ...good].slice(0, 2);
     add({ title: attention.length ? "Controles e capacidade de execução a aprofundar" : pending.length ? "Completar o contexto antes de recomendar mudanças" : "Validar a abrangência dos controles informados", facts: `${scorePhrase} ${selected.map(t => `${t.title}: “${t.evidence}”`).join(". ")}${selected.length ? "." : " Não há informações suficientes para uma leitura cruzada específica."}`, hypothesis: attention.length ? "As respostas indicam temas para investigação, sem comprovar uma falha técnica ou definir qual solução seria necessária." : pending.length ? "O contexto ainda possui informações não confirmadas. Não é possível concluir ausência de controles com base nesses campos." : "Os controles declarados são pontos favoráveis; ainda é preciso entender sua abrangência e verificar exemplos de execução.", strategy: focus.intro, question: selected.length ? selected[0]!.question : "Qual é a principal preocupação e quem pode detalhar os controles e a operação do ambiente?", contribution: "Definir um próximo passo proporcional ao que for confirmado, incluindo manter a estrutura atual quando ela atender à necessidade.", priority: 50 });
   }
+  const knowledgeReadings: CrossReading[] = [];
+  for(const rule of consultativeReadings(a,executive ? 'executive' : 'full')) {
+    knowledgeReadings.push({title:rule.title,facts:`${scorePhrase} ${Object.keys(rule.when).map(key=>`${key === 'itOwner' ? 'Responsável pela TI' : (FIELDS[executive ? 'executive' : 'full'].find(f=>f.key===key)?.question || key)}: ${aText(key)}`).join('. ')}`,hypothesis:rule.interpretation,strategy:rule.action,question:rule.question,contribution:'Validar as evidências e o apoio necessário antes de definir solução, escopo ou quantidade.',priority:rule.priority});
+  }
   readings.sort((x, y) => y.priority - x.priority);
-  const top = readings.slice(0, 3);
+  // Executive knowledge covers partial controls without repeating two backup readings.
+  const combined = executive && knowledgeReadings.length >= 3 ? knowledgeReadings : [...readings, ...knowledgeReadings].sort((a,b)=>b.priority-a.priority);
+  const relatedRules=consultativeReadings(a,executive?'executive':'full');
+  const readingIds=(item:CrossReading)=>relatedRules.find(rule=>rule.title===item.title)?.controlIds || (/recuper|cópia/i.test(item.title)?['backup','restore']:/MFA|contas|acesso/i.test(item.title)?['mfa']:/expediente|resposta|acionamento/i.test(item.title)?['after-hours']:/inteligência|IA generativa/i.test(item.title)?['ai']:[]);
+  combined.sort((x,y)=>concernOrder(a['mainConcern'],readingIds(x))-concernOrder(a['mainConcern'],readingIds(y))||y.priority-x.priority);
+  const top = combined.filter((item,index,all)=>all.findIndex(x=>x.question===item.question)===index).slice(0,3);
   const first = top[0]!;
   return {
     readings: top,
@@ -723,16 +744,16 @@ function meetingBriefHtml(brief: MeetingBrief): string {
 
 export function buildInternalNotificationEmail(input: InternalEmailInput): { subject: string; html: string } {
   const { assessment: s, answers: a, calculated: c, manager, reportUrl, testRecipient, executive } = input;
-  const snapshot = object(c.scoringSnapshot);
+  const snapshot = object(c["scoringSnapshot"]);
   const computed = (key: string): unknown => c[key] ?? snapshot[key];
-  const company = text(a.companyName) || text(s.company_name) || "Empresa não informada";
-  const contact = text(a.contactName) || text(s.respondent_name) || "Não informado";
-  const concern = answer("mainConcern", a, executive);
-  const score = s.overall_score ?? c.overallScore ?? snapshot.overall;
+  const company = text(a["companyName"]) || text(s["company_name"]) || "Empresa não informada";
+  const contact = text(a["contactName"]) || text(s["respondent_name"]) || "Não informado";
+  const concern = displayConcern(answer("mainConcern", a, executive));
+  const score = s["overall_score"] ?? c["overallScore"] ?? snapshot["overall"];
   const validScore = has(score) && Number.isFinite(Number(score));
-  const focus = concernFocus(executive ? text(a.mainConcern) : concern);
+  const focus = concernFocus(executive ? text(a["mainConcern"]) : concern);
   const allTopics = topics(a, executive);
-  const meetingBrief = buildMeetingBrief(a, executive, score, s.coverage_percent ?? computed("completeness"), allTopics);
+  const meetingBrief = buildMeetingBrief(a, executive, score, s["coverage_percent"] ?? computed("completeness"), allTopics);
   const attention = allTopics.filter(t => t.state === "attention");
   const unknown = allTopics.filter(t => t.state === "unknown");
   const informed = allTopics.filter(t => t.state === "informed");
@@ -742,24 +763,25 @@ export function buildInternalNotificationEmail(input: InternalEmailInput): { sub
     return rank(y) - rank(x);
   });
   const next = ordered.slice(0, 3);
-  const scale = executive ? positive(a.computerCount) : positive(a.endpointCount || a.devices);
+  const scale = executive ? positive(a["computerCount"]) : positive(a["endpointCount"] || a["devices"]);
   const context = executive
-    ? `${company}: ${scale === "Não informado" ? "quantidade de computadores não informada" : `${scale} computadores/notebooks informados`}${Number(a.internetSpeedMbps) > 0 ? ` e internet principal de ${text(a.internetSpeedMbps)} Mbps` : ""}. Responsabilidade pela TI: ${answer("itOwner", a, true)}.`
-    : `${company}: ${scale === "Não informado" ? "quantidade de computadores não informada" : `${scale} computadores/notebooks informados`}, ${Number(a.sites) > 0 ? `${text(a.sites)} unidade(s)` : "quantidade de unidades não informada"}. Capacidade operacional: ${answer("securityOperationsModel", a, false)}.`;
+    ? `${company}: ${scale === "Não informado" ? "quantidade de computadores não informada" : `${scale} computadores/notebooks informados`}${Number(a["internetSpeedMbps"]) > 0 ? ` e internet principal de ${text(a["internetSpeedMbps"])} Mbps` : ""}. Responsabilidade pela TI: ${answer("itOwner", a, true)}.`
+    : `${company}: ${scale === "Não informado" ? "quantidade de computadores não informada" : `${scale} computadores/notebooks informados`}, ${Number(a["sites"]) > 0 ? `${text(a["sites"])} unidade(s)` : "quantidade de unidades não informada"}. Capacidade operacional: ${answer("securityOperationsModel", a, false)}.`;
   const reading = attention.length
     ? `Há respostas que merecem aprofundamento em ${attention.map(t => t.title.toLowerCase()).slice(0, 4).join(", ")}${attention.length > 4 ? " e outros temas registrados abaixo" : ""}. Isso orienta a conversa; não confirma uma vulnerabilidade técnica.`
     : unknown.length ? "As respostas disponíveis não indicam pontos de atenção nos temas classificados, mas há informações não confirmadas. Primeiro valide essas informações com o responsável." : "As respostas indicam controles estabelecidos nos temas avaliados. A próxima conversa deve validar o alcance e as evidências desses controles antes de recomendar mudanças.";
   const stateLabel = (t: Topic) => t.state === "attention" ? "Ponto para aprofundar" : t.state === "unknown" ? "Informação a confirmar" : "Controle informado";
-  const topicCard = (t: Topic, index: number) => `<div style="margin:12px 0;padding:16px;border:1px solid #e2e8f0;border-left:4px solid ${t.state === "attention" ? "#d97706" : "#0f766e"};border-radius:8px;"><h3 style="margin:0 0 8px;font-size:15px;color:#0f172a;">${index + 1}. ${escape(t.title)}</h3>${paragraph(`${stateLabel(t)}. Resposta registrada: ${t.evidence}`)}${paragraph(`${t.state === "unknown" ? "Não foi possível confirmar esse controle. " : ""}${t.reason}`)}${paragraph(`Pergunta sugerida: ${t.question}`)}${paragraph(`Possível apoio, após validação: ${t.support}`)}</div>`;
+  const topicIds:Record<string,string>={assetInventory:'inventory',vulnerabilityManagement:'vulnerability',securityOperationsModel:'owner',monitoring:'monitoring',endpointResponse:'endpoint-response',firewallManagement:'firewall',firewallReporting:'reporting',sharedAccounts:'shared',offboarding:'offboarding',emailProtection:'mfa',backup:'backup',backupLevel:'backup',restoreTests:'restore',backupIsolation:'isolation',mfa:'mfa',afterHours:'after-hours',afterHoursResponse:'after-hours',protection:'protection',endpointLevel:'endpoint',firewallLevel:'firewall',aiGovernance:'ai',aiUsageGovernance:'ai',itOwner:'owner',incidentResponse:'incident'};
+  const topicCard = (t: Topic, index: number) => `<div style="margin:12px 0;padding:16px;border:1px solid #e2e8f0;border-left:4px solid ${t.state === "attention" ? "#d97706" : "#0f766e"};border-radius:8px;"><h3 style="margin:0 0 8px;font-size:15px;color:#0f172a;">${index + 1}. ${escape(t.title)}</h3>${paragraph(`${stateLabel(t)}. Resposta registrada: ${t.evidence}`)}${paragraph(`${t.state === "unknown" ? "Não foi possível confirmar esse controle. " : ""}${t.reason}`)}${paragraph(`Pergunta sugerida: ${t.question}`)}${paragraph(`Como a Concierge pode ajudar: ${diagnosticEditorial(topicIds[t.key]||t.key,t.state==='informed'?'confirmed':t.state,t.evidence).help}`)}${paragraph(`Ganho a demonstrar: ${diagnosticEditorial(topicIds[t.key]||t.key,t.state==='informed'?'confirmed':t.state,t.evidence).gain}`)}</div>`;
   const rawFindings = list(computed("findings"));
   const critical = executive ? [] : list(computed("criticalRules"));
   const dependencies = executive ? [] : list(computed("dependencies"));
   const indicators: Array<[string, unknown]> = executive ? [
-    ["Proteção do ambiente", s.endpoint_score ?? c.endpointScore], ["Dados e continuidade", s.continuity_score ?? c.continuityScore],
-    ["Contas e acessos", s.identity_score ?? c.identityScore], ["Resposta e governança", s.network_score ?? c.networkScore],
+    ["Proteção do ambiente", s["endpoint_score"] ?? c["endpointScore"]], ["Dados e continuidade", s["continuity_score"] ?? c["continuityScore"]],
+    ["Contas e acessos", s["identity_score"] ?? c["identityScore"]], ["Resposta e governança", s["network_score"] ?? c["networkScore"]],
   ] : [
-    ["Internet e rede", s.network_score ?? c.networkScore], ["Computadores e dispositivos", s.endpoint_score ?? c.endpointScore],
-    ["Dados e recuperação", s.continuity_score ?? c.continuityScore], ["Contas e acessos", s.identity_score ?? c.identityScore],
+    ["Internet e rede", s["network_score"] ?? c["networkScore"]], ["Computadores e dispositivos", s["endpoint_score"] ?? c["endpointScore"]],
+    ["Dados e recuperação", s["continuity_score"] ?? c["continuityScore"]], ["Contas e acessos", s["identity_score"] ?? c["identityScore"]],
   ];
   const statusRows = allTopics.map(t => row(t.title, t.state === "na" ? "Uso de IA não informado como aplicável; validar se esse contexto mudar." : `${stateLabel(t)}: ${t.evidence}`)).join("");
   const depth = text(computed("technicalDepth"));
@@ -769,7 +791,7 @@ export function buildInternalNotificationEmail(input: InternalEmailInput): { sub
     ? paragraph("Este formulário não identifica a solução ou licença de proteção, o firewall, a topologia de rede, a capacidade do backup nem o tempo real de recuperação. Confirme esses itens antes de dimensionar ou preparar proposta. A velocidade do link ou a quantidade de computadores, isoladamente, não definem o equipamento adequado.")
     : table(([ ["firewall", "Internet e rede"], ["endpoint", "Computadores"], ["backup", "Backup"] ] as const).map(([key, label]) => {
       const r = object(readiness[key]);
-      const pend = Array.isArray(r.missing) ? r.missing.filter(x => typeof x === "string") as string[] : [];
+      const pend = Array.isArray(r["missing"]) ? r["missing"].filter(x => typeof x === "string") as string[] : [];
       return row(label, pend.length ? `Falta confirmar: ${pend.join("; ")}.` : "Validar dados de escopo, solução/licença atual e evidências com a equipe técnica. Ausência de pendências no cálculo não equivale a dimensionamento aprovado.");
     }).join("")) + paragraph(`Profundidade das informações para preparação da conversa: ${depthLabels[depth] || "A confirmar"}. Computadores não são uma contagem independente de usuários. Links são velocidades informadas; segmentação e volume de backup são exibidos nas opções/faixas do formulário.`);
   const impact = answer("operationalImpact", a, executive);
@@ -779,14 +801,37 @@ export function buildInternalNotificationEmail(input: InternalEmailInput): { sub
   const financialHtml = !executive && financial.length === 2 && financial.every(x => typeof x === "number" && Number.isFinite(x))
     ? paragraph(`Cenário financeiro ilustrativo já calculado no diagnóstico: ${money(financial[0])} a ${money(financial[1])}. Não representa prejuízo medido, multa nem previsão de perda. Consulte as premissas no relatório antes de usar o valor na conversa.`) : "";
   const link = reportUrl ? `<div style="margin:20px 0;padding:18px;background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;"><strong style="font-size:14px;color:#0f172a;">Relatório apresentado ao cliente</strong>${paragraph("Abra a devolutiva do cliente e use o botão de download do próprio relatório para baixar o PDF.")}<a href="${escape(reportUrl)}" style="display:inline-block;padding:12px 18px;background:#0f766e;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:bold;">${executive ? "Abrir relatório executivo" : "Abrir relatório do cliente"}</a>${paragraph("Link interno com validade limitada. Preserve o acesso aos dados do respondente.")}</div>` : "";
-  const facts = table(row("Respondente", contact) + row("E-mail de contato", text(a.contactEmail) || s.respondent_email) + (!executive ? row("Cargo", a.contactRole) : "") + row("Preocupação principal", concern));
-  const findingsHtml = rawFindings.length ? heading("Achados já registrados pelo diagnóstico") + rawFindings.slice(0, 5).map(f => paragraph(`${text(f.title)}${text(f.situation) ? `: ${text(f.situation)}` : ""}${text(f.consequence) && f.consequence !== f.situation ? ` Consequência possível: ${text(f.consequence)}` : ""}`)).join("") : "";
-  const criticalHtml = critical.length ? heading("Regras de atenção acionadas") + critical.map(r => paragraph(`${text(r.title)}: ${text(r.reason)}`)).join("") : "";
-  const dependenciesHtml = dependencies.length ? heading("Antes de discutir uma solução") + dependencies.map(d => paragraph(`${text(d.status)}: ${text(d.message)}`)).join("") : "";
+  const facts = table(row("Respondente", contact) + row("E-mail de contato", text(a["contactEmail"]) || s["respondent_email"]) + (!executive ? row("Cargo", a["contactRole"]) : "") + row("Preocupação principal", concern));
+  const findingsHtml = rawFindings.length ? heading("Achados já registrados pelo diagnóstico") + rawFindings.slice(0, 5).map(f => paragraph(`${text(f["title"])}${text(f["situation"]) ? `: ${text(f["situation"])}` : ""}${text(f["consequence"]) && f["consequence"] !== f["situation"] ? ` Consequência possível: ${text(f["consequence"])}` : ""}`)).join("") : "";
+  const criticalHtml = critical.length ? heading("Regras de atenção acionadas") + critical.map(r => paragraph(`${text(r["title"])}: ${text(r["reason"])}`)).join("") : "";
+  const dependenciesHtml = dependencies.length ? heading("Antes de discutir uma solução") + dependencies.map(d => paragraph(`${text(d["status"])}: ${text(d["message"])}`)).join("") : "";
   const testNotice = testRecipient ? `<div style="margin:22px 0;padding:14px;background:#fff7ed;border:1px solid #fed7aa;">${paragraph(`Modo de teste: o destinatário previsto é ${manager.name} (${manager.email}). Este envio foi redirecionado para ${testRecipient}.`)}</div>` : "";
   const sourceLabels: Record<string,string> = { executive: "Diagnóstico executivo", linkedin: "LinkedIn", whatsapp: "WhatsApp", email: "E-mail" };
-  const source = text(s.source_ref);
-  const methodology = text(s.methodology_version) || text(c.methodologyVersion);
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="760" cellpadding="0" cellspacing="0" style="width:100%;max-width:760px;"><tr><td style="padding:26px;background:#0f172a;color:#ffffff;"><p style="margin:0 0 9px;color:#5eead4;font-size:13px;font-weight:bold;">Concierge Segurança Digital</p><h1 style="margin:0;font-size:25px;line-height:1.3;">Novo diagnóstico ${executive ? "executivo" : "completo"}</h1><p style="margin:10px 0 0;font-size:14px;color:#e2e8f0;">Briefing interno para preparar a conversa com o cliente</p></td></tr><tr><td style="padding:26px;background:#ffffff;border:1px solid #e2e8f0;"><h2 style="margin:0 0 12px;font-size:22px;overflow-wrap:anywhere;word-break:break-word;">${escape(company)}</h2>${facts}${heading("Leitura do cenário")}${paragraph(context)}${paragraph(reading)}${paragraph(`Preocupação principal: ${concern}.`)}${paragraph(focus.intro)}${impactParagraph}${link}${heading("Indicadores do diagnóstico")}${table(row("Indicador geral", validScore ? `${text(score)}/100` : "Não avaliado") + indicators.map(([label, value]) => row(label, has(value) && Number.isFinite(Number(value)) ? `${text(value)}/100` : "Não avaliado")).join(""))}${paragraph("Os indicadores refletem respostas declaradas. Não representam percentual de proteção, validação técnica nem comprovação de conformidade.")}${!executive ? paragraph(`Prioridade contextual calculada: ${domains[contextualDomain] || "A confirmar"}. Cobertura das informações no cálculo: ${has(s.coverage_percent) ? `${text(s.coverage_percent)}%` : "não informada"}.`) : ""}${meetingBriefHtml(meetingBrief)}${heading(attention.length ? "O que aprofundar primeiro" : unknown.length ? "O que confirmar primeiro" : "Validações para a próxima conversa")}${!attention.length && !unknown.length ? paragraph("Não foram identificados pontos de atenção pelas respostas disponíveis. Isso não dispensa validar a abrangência e as evidências dos controles informados.") : ""}${next.map(topicCard).join("")}${criticalHtml}${findingsHtml}${dependenciesHtml}${heading("Controles informados e pontos a confirmar")}${table(statusRows)}${heading("Dados para avançar com a equipe técnica")}${extra}${financialHtml}${heading("Registro das respostas por etapa")}${paragraph("Os textos livres abaixo reproduzem o conteúdo gravado. As opções aparecem com o texto do formulário desta versão. Respostas desconhecidas não comprovam ausência de controle. O registro não permite distinguir todos os valores padrão de escolhas explícitas, nem recuperar alterações anteriores à conclusão.")}${recordHtml(a, executive)}${testNotice}${heading("Identificação interna")}${table(row("Executivo de contas", manager.name) + row("Origem", sourceLabels[source] || source || "Não informada") + row("Identificador do diagnóstico", s.id) + row("Metodologia", methodology || "Não informada"))}${paragraph("Uso interno da Concierge. As interpretações e perguntas deste e-mail orientam a validação do cenário. Qualquer recomendação, dimensionamento ou proposta depende da confirmação com o cliente e a equipe técnica.")}</td></tr></table></td></tr></table></body></html>`;
+  const source = text(s["source_ref"]);
+  const methodology = text(s["methodology_version"]) || text(c["methodologyVersion"]);
+  const briefingLink = input.briefingUrl ? `<div style="margin:18px 0;padding:16px;background:#ecfdf5;border:1px solid #99f6e4;"><a href="${escape(input.briefingUrl)}" style="display:inline-block;padding:14px 18px;background:#0f766e;color:#ffffff;border-radius:7px;text-decoration:none;font-weight:bold;">Baixar briefing interno em PDF</a>${paragraph('Uso interno. O link protegido abre a página de download do briefing completo, separado do relatório do cliente.')}</div>` : '';
+  const declaredScale = executive ? `${positive(a["computerCount"]) || 'Não informado'} computadores; internet principal: ${positive(a["internetSpeedMbps"]) ? `${positive(a["internetSpeedMbps"])} Mbps` : 'não informada'}. Impacto: ${answer('operationalImpact',a,true)}. Preocupação: ${concern}.` : context;
+  const sizingHypothesis = 'Investigar proteção da borda, cobertura dos computadores e capacidade de recuperação conforme as lacunas declaradas. Os volumes são uma referência inicial: confirmar servidores, dispositivos, usuários simultâneos, links, acessos remotos e controles existentes. Não definem modelo de firewall ou quantidade final de licenças.';
+  const recommendedStep = buildRecommendedNextStep(a, executive ? 'executive' : 'full');
+  const nextStepHtml = heading("Próximo passo recomendado e condução da reunião") + table(row("Recomendação ao cliente",recommendedStep.title) + row("Por que este passo",recommendedStep.reason) + row("Quem deve participar",recommendedStep.participants) + row("O que solicitar antes da conversa",recommendedStep.preparation) + row("Resultado esperado",recommendedStep.outcome)) + paragraph(`Como conduzir: ${recommendedStep.meetingGuide}`) + (recommendedStep.possibleSupport.length ? heading("Possíveis frentes de apoio, após validação") + recommendedStep.possibleSupport.map(paragraph).join("") : paragraph("As respostas não definem uma nova contratação. Primeiro, esclarecer o que falta ou confirmar a abrangência dos controles atuais."));
+  const concernReading=concernContext(a['mainConcern']);
+  const concernBridge = heading("Sua preocupação e o que as respostas indicam") + paragraph(`Preocupação declarada: ${concern}. ${concernReading.why}`) + table(row("Respostas para aprofundar",recommendedStep.evidence.join("\n")) + row("O que já ajuda, segundo as respostas",allTopics.filter(t=>t.state==='informed').slice(0,2).map(t=>t.title).join("; ") || "Reunir informações com a equipe antes de concluir") + row("Informações desconhecidas",allTopics.filter(t=>t.state==='unknown').map(t=>t.title).join("; ") || "Nenhuma resposta classificada como desconhecida nesta leitura; confirmar abrangência e evidências")) + paragraph("Essa conexão orienta a reunião, sem comprovar incidente, vulnerabilidade ou necessidade de substituir as soluções atuais.");
+  const commercialContact = heading("Contato para dar andamento") + paragraph(`Converse com ${manager.name} para organizar a validação com a equipe.`) + (manager.email ? `<p><a href="mailto:${escape(manager.email)}">${escape(manager.email)}</a></p>` : paragraph("Acesse https://www.concierge.seg.br para falar com a equipe."));
+  const connections=diagnosticConnections(a,executive?'executive':'full');
+  const connectionHtml=heading('Relações que dão direção à conversa')+(connections.length?connections.slice(0,3).map(item=>paragraph(item.title)+paragraph('Base declarada: '+item.basis)+paragraph(item.meaning)+paragraph('Abertura: '+item.question)).join(''):paragraph('Aprofundar a abrangência dos controles informados e esclarecer os pontos desconhecidos antes de definir uma frente técnica.'));
+  const quickHtml = heading("Leitura rápida para a reunião") + table(
+    row("Cenário declarado", declaredScale) +
+    (!executive ? row("Dados para validar na abertura", `Unidades: ${text(a["sites"]) || "não informado"}. Equipe interna: ${answer("itTeamSize",a,false)}. Rotina: ${answer("securityOperationsModel",a,false)}. VPN: ${answer("vpnUsage",a,false)}. Links declarados: ${Array.isArray(a["links"])?(a["links"] as Data[]).map((link,i)=>`link ${i+1}: ${Number(link["speedMbps"])>0?`${text(link["speedMbps"])} Mbps`:"não informado"}`).join("; "):"não informados"}.`) : "") +
+    row("Hipótese para o levantamento técnico", sizingHypothesis) +
+    row("Nota e preocupação", `${validScore ? `${text(score)}/100` : "Não avaliado"}. ${concern}.`) +
+    row("Pontos para validar", meetingBrief.readings.map((r, i) => `${i + 1}. ${r.title}`).join("\n")) +
+    row("Próximo passo recomendado", recommendedStep.title) +
+    row("Abordagem sugerida", meetingBrief.opening) +
+    row("Perguntas de abertura", meetingBrief.readings.map((r, i) => `${i + 1}. ${r.question}`).join("\n"))
+  ) + paragraph("A análise completa e as respostas que sustentam esta leitura estão abaixo. Os pontos para validar não representam falhas comprovadas ou dimensionamento aprovado.");
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px;"><table role="presentation" width="760" cellpadding="0" cellspacing="0" style="width:100%;max-width:760px;"><tr><td style="padding:26px;background:#0f172a;color:#ffffff;"><p style="margin:0 0 9px;color:#5eead4;font-size:13px;font-weight:bold;">Concierge Segurança Digital</p><h1 style="margin:0;font-size:25px;line-height:1.3;">Novo diagnóstico ${executive ? "executivo" : "completo"}</h1><p style="margin:10px 0 0;font-size:14px;color:#e2e8f0;">Briefing interno para preparar a conversa com o cliente</p></td></tr><tr><td style="padding:26px;background:#ffffff;border:1px solid #e2e8f0;"><h2 style="margin:0 0 12px;font-size:22px;overflow-wrap:anywhere;word-break:break-word;">${escape(company)}</h2>${briefingLink}${quickHtml}${connectionHtml}${facts}${concernBridge}${heading("Leitura do cenário")}${paragraph(context)}${paragraph(reading)}${paragraph(`Preocupação principal: ${concern}.`)}${paragraph(focus.intro)}${impactParagraph}${link}${heading("Indicadores do diagnóstico")}${table(row("Indicador geral", validScore ? `${text(score)}/100` : "Não avaliado") + indicators.map(([label, value]) => row(label, has(value) && Number.isFinite(Number(value)) ? `${text(value)}/100` : "Não avaliado")).join(""))}${paragraph("Os indicadores refletem respostas declaradas. Não representam percentual de proteção, validação técnica nem comprovação de conformidade.")}${!executive ? paragraph(`Prioridade contextual calculada: ${domains[contextualDomain] || "A confirmar"}. Cobertura das informações no cálculo: ${has(s["coverage_percent"]) ? `${text(s["coverage_percent"])}%` : "não informada"}.`) : ""}${nextStepHtml}${meetingBriefHtml(meetingBrief)}${heading(attention.length ? "O que aprofundar primeiro" : unknown.length ? "O que confirmar primeiro" : "Validações para a próxima conversa")}${!attention.length && !unknown.length ? paragraph("Não foram identificados pontos de atenção pelas respostas disponíveis. Isso não dispensa validar a abrangência e as evidências dos controles informados.") : ""}${next.map(topicCard).join("")}${criticalHtml}${findingsHtml}${dependenciesHtml}${heading("Controles informados e pontos a confirmar")}${table(statusRows)}${heading("Dados para avançar com a equipe técnica")}${extra}${financialHtml}${heading("Registro das respostas por etapa")}${paragraph("Os textos livres abaixo reproduzem o conteúdo gravado. As opções aparecem com o texto do formulário desta versão. Respostas desconhecidas não comprovam ausência de controle. O registro não permite distinguir todos os valores padrão de escolhas explícitas, nem recuperar alterações anteriores à conclusão.")}${recordHtml(a, executive)}${testNotice}${commercialContact}${paragraph(`Base de regras consultivas: ${consultativeVersion}. Interpretação por regras explícitas; sem geração automática por IA.`)}${heading("Identificação interna")}${table(row("Executivo de contas", manager.name) + row("Origem", sourceLabels[source] || source || "Não informada") + row("Identificador do diagnóstico", s["id"]) + row("Metodologia", methodology || "Não informada") + row("Versão do briefing", "v7-leitura-consultiva"))}${paragraph("Uso interno da Concierge. As interpretações e perguntas deste e-mail orientam a validação do cenário. Qualquer recomendação, dimensionamento ou proposta depende da confirmação com o cliente e a equipe técnica.")}</td></tr></table></td></tr></table></body></html>`;
   return { subject: `${executive ? "Novo Diagnóstico Executivo" : "Novo Diagnóstico Completo"} | ${company.replace(/[\r\n]+/g, " ")}`, html };
 }
+
+/** Esquema de rótulos usado somente pela prévia interna em desenvolvimento. */
+export function internalEmailFieldSchema(executive: boolean): readonly Field[] { return FIELDS[executive ? "executive" : "full"]; }

@@ -1,8 +1,10 @@
+import { loadSession } from './lib/assessment-session';
 import { AssessmentData, emptyAssessment } from './types';
 
 export interface Submission {
   id: string;
   createdAt: string;
+  assessmentId?: string | undefined;
   data: AssessmentData;
 }
 
@@ -20,6 +22,7 @@ export function saveSubmission(data: AssessmentData) {
     const existingIndex = all.findIndex((x) => x.id === editingId);
     if (existingIndex > -1) {
       all[existingIndex].data = data;
+      all[existingIndex].assessmentId = loadSession()?.assessmentId;
       all[existingIndex].createdAt = new Date().toISOString();
       localStorage.setItem(KEY, JSON.stringify(all));
       localStorage.setItem(LAST_ID, editingId);
@@ -30,6 +33,7 @@ export function saveSubmission(data: AssessmentData) {
 
   const item = {
     id: crypto.randomUUID(),
+    assessmentId: loadSession()?.assessmentId,
     createdAt: new Date().toISOString(),
     data,
   };

@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 1,
+  "version": "1.0.0",
+  "reviewedAt": "2026-11-30",
+  "method": "Regras explícitas sobre respostas declaradas. Não alteram notas, não comprovam incidentes e não dimensionam produtos.",
+  "sources": {
+    "nist": {
+      "name": "NIST CSF 2.0",
+      "url": "https://www.nist.gov/cyberframework",
+      "use": "Organização de responsabilidades, proteção, resposta e recuperação."
+    },
+    "cis": {
+      "name": "CIS Controls",
+      "url": "https://www.cisecurity.org/controls",
+      "use": "Referência para validação de práticas e evidências."
+    }
+  },
+  "rules": [
+    {
+      "id": "exec-backup-unconfirmed",
+      "modes": [
+        "executive"
+      ],
+      "when": {
+        "backup": [
+          "exists"
+        ]
+      },
+      "controlIds": [
+        "backup"
+      ],
+      "priority": 116,
+      "title": "Cópias declaradas e recuperação a confirmar",
+      "interpretation": "A resposta confirma cópias, mas não confirma quando a recuperação foi testada. Isso não permite afirmar que nunca houve teste.",
+      "action": "Confirmar o último teste, os dados recuperados, o tempo de retorno e quem registrou o resultado.",
+      "evidence": "Registro do teste, dados restaurados e comparação com a necessidade da operação.",
+      "question": "Quando vocês conseguiram recuperar esses dados pela última vez e quanto tempo levou?",
+      "source": "cis"
+    },
+    {
+      "id": "exec-owner-hours",
+      "modes": [
+        "executive"
+      ],
+      "when": {
+        "itOwner": [
+          "internal",
+          "outsourced",
+          "shared"
+        ],
+        "afterHours": [
+          "ad_hoc",
+          "business_hours",
+          "no"
+        ]
+      },
+      "controlIds": [
+        "owner",
+        "after-hours"
+      ],
+      "priority": 114,
+      "title": "Responsável pela TI e cobertura fora do expediente são coisas distintas",
+      "interpretation": "Há um responsável por tecnologia, mas a resposta sobre horários indica cobertura limitada ou acionamento eventual. Ter TI não confirma resposta contínua a incidentes.",
+      "action": "Mapear quem percebe o problema, quem pode decidir e quem executa a primeira ação fora do expediente.",
+      "evidence": "Contatos, responsabilidades, horários acordados e exemplo de acionamento.",
+      "question": "Se um problema começar no sábado à noite, quem percebe, decide e consegue agir?",
+      "source": "nist"
+    },
+    {
+      "id": "exec-protection-operation",
+      "modes": [
+        "executive"
+      ],
+      "when": {
+        "protection": [
+          "basic",
+          "native"
+        ]
+      },
+      "controlIds": [
+        "protection"
+      ],
+      "priority": 110,
+      "title": "Proteção existente e acompanhamento a validar",
+      "interpretation": "Existe proteção declarada. A resposta não comprova acompanhamento de alertas, investigação ou contenção.",
+      "action": "Verificar a solução em uso, sua cobertura e como um alerta chega ao responsável.",
+      "evidence": "Inventário coberto, painel de proteção e exemplo de alerta tratado.",
+      "question": "Quem acompanha os alertas dos computadores e o que acontece quando aparece algo suspeito?",
+      "source": "cis"
+    },
+    {
+      "id": "exec-mfa-partial",
+      "modes": [
+        "executive"
+      ],
+      "when": {
+        "mfa": [
+          "partial"
+        ]
+      },
+      "controlIds": [
+        "mfa"
+      ],
+      "priority": 108,
+      "title": "Confirmação adicional presente em parte das contas",
+      "interpretation": "A proteção foi declarada para algumas contas. É necessário conhecer as exceções, especialmente nos acessos administrativos e remotos.",
+      "action": "Identificar contas cobertas, exceções e responsáveis pela ampliação.",
+      "evidence": "Relação das contas cobertas e teste de exigência da confirmação adicional.",
+      "question": "Quais contas ainda entram só com senha, principalmente e-mail, administração e acesso remoto?",
+      "source": "cis"
+    },
+    {
+      "id": "exec-ai-informal",
+      "modes": [
+        "executive"
+      ],
+      "when": {
+        "aiGovernance": [
+          "partial",
+          "open"
+        ]
+      },
+      "controlIds": [
+        "ai"
+      ],
+      "priority": 100,
+      "title": "Uso de IA e regras para os dados a esclarecer",
+      "interpretation": "A resposta sugere orientações informais ou uso sem regras definidas. Não comprova que dados tenham sido expostos.",
+      "action": "Confirmar ferramentas utilizadas, orientação sobre dados e como a equipe conhece essas regras.",
+      "evidence": "Orientação acessível e registro de comunicação à equipe.",
+      "question": "Que informações a equipe pode colocar nas ferramentas de IA e como essa orientação foi comunicada?",
+      "source": "nist"
+    },
+    {
+      "id": "full-overloaded",
+      "modes": [
+        "full"
+      ],
+      "when": {
+        "securityOperationsModel": [
+          "generalist_overloaded",
+          "reactive"
+        ]
+      },
+      "controlIds": [
+        "monitoring",
+        "endpoint-response"
+      ],
+      "priority": 117,
+      "title": "Capacidade da equipe antes de discutir novas ferramentas",
+      "interpretation": "A rotina declarada pode limitar acompanhamento e resposta. Isso não demonstra incapacidade da equipe nem falha da solução existente.",
+      "action": "Entender fila de alertas, horários, responsabilidades e apoio disponível antes de propor substituição.",
+      "evidence": "Fluxo de atendimento, alertas pendentes e divisão das responsabilidades.",
+      "question": "O que fica pendente quando suporte, infraestrutura e segurança precisam de atenção ao mesmo tempo?",
+      "source": "nist"
+    },
+    {
+      "id": "full-backup-untested",
+      "modes": [
+        "full"
+      ],
+      "when": {
+        "restoreTests": [
+          "never"
+        ]
+      },
+      "requires": {
+        "backupLevel": [
+          "manual",
+          "automated_local",
+          "cloud",
+          "multi_copy",
+          "managed"
+        ]
+      },
+      "controlIds": [
+        "restore"
+      ],
+      "priority": 116,
+      "title": "Cópias existentes e ausência declarada de teste",
+      "interpretation": "O respondente informou que nunca testou a restauração. Ter cópias não demonstra o tempo ou a integridade da recuperação.",
+      "action": "Selecionar dados prioritários e executar um teste autorizado, registrando tempo, integridade e responsável.",
+      "evidence": "Relatório do teste e comparação com o tempo tolerado.",
+      "question": "Qual conjunto de dados pode ser usado para um primeiro teste de recuperação sem afetar a operação?",
+      "source": "cis"
+    },
+    {
+      "id": "full-shared-mfa",
+      "modes": [
+        "full"
+      ],
+      "when": {
+        "mfa": [
+          "yes",
+          "partial"
+        ],
+        "sharedAccounts": [
+          "yes"
+        ]
+      },
+      "controlIds": [
+        "shared"
+      ],
+      "priority": 113,
+      "title": "Confirmação adicional e identidade compartilhada",
+      "interpretation": "A confirmação adicional não elimina a dificuldade de atribuir ações a pessoas quando as contas são compartilhadas.",
+      "action": "Identificar contas compartilhadas, justificativas e alternativas de acesso individual.",
+      "evidence": "Relação de contas, responsáveis e registros de acesso.",
+      "question": "Quais acessos são compartilhados e como vocês identificam quem executou cada ação?",
+      "source": "cis"
+    }
+  ]
+}

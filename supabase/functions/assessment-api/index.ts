@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildInternalNotificationEmail } from "./internal-email.ts";
+import { calculateExecutiveResult, EXECUTIVE_METHODOLOGY, isExecutiveAnswers } from "../_shared/executive-model.ts";
 
 /* =========================================================
    CONFIGURAÇÃO
@@ -540,7 +541,7 @@ interface SavePayload {
 }
 
 interface InternalReportPayload {
-  action: "internal_report";
+  action: "internal_report" | "internal_briefing";
   token: string;
 }
 
@@ -564,7 +565,10 @@ interface CompletePayload {
   };
 }
 
+interface ReportContactPayload { action:"report_contact";token?:string;assessmentId?:string;publicToken?:string }
+
 type RequestPayload =
+  | ReportContactPayload
   | CreatePayload
   | SavePayload
   | CompletePayload
@@ -1975,17 +1979,20 @@ async function signInternalReportPayload(
   );
 }
 
+function internalReportSigningSecret():string|null {
+  const configured=Deno.env.get("INTERNAL_REPORT_LINK_SECRET");
+  if(configured)return configured;
+  try{return "concierge-internal-report-v1:"+getAdminKey();}catch{return null;}
+}
+
 async function createInternalReportToken(
   assessmentId: string,
 ): Promise<string | null> {
-  const secret =
-    Deno.env.get(
-      "INTERNAL_REPORT_LINK_SECRET",
-    );
+  const secret = internalReportSigningSecret();
 
   if (!secret) {
     console.warn(
-      "INTERNAL_REPORT_LINK_SECRET não configurado. O botão do relatório interno será omitido.",
+      "Nenhuma chave privada disponível para assinar o acesso interno.",
     );
 
     return null;
@@ -2123,10 +2130,7 @@ async function verifyInternalReportToken(
   assessmentId: string;
   exp: number;
 } | null> {
-  const secret =
-    Deno.env.get(
-      "INTERNAL_REPORT_LINK_SECRET",
-    );
+  const secret = internalReportSigningSecret();
 
   if (
     !secret ||
@@ -2264,7 +2268,7 @@ async function getInternalReport(
   } = await supabaseAdmin
     .from("assessments")
     .select(
-      "id, status, completed_at",
+      "id, status, completed_at, methodology_version",
     )
     .eq(
       "id",
@@ -2332,12 +2336,62 @@ async function getInternalReport(
         verified.exp * 1000,
       ).toISOString(),
     answers,
+    methodologyVersion: assessment.methodology_version,
   });
+}
+
+/** Briefing privado: somente token interno assinado e vigente, nunca token público. */
+/** Só retorna contato comercial vinculado ao próprio diagnóstico autenticado. */
+async function getReportContact(payload: {token?:string;assessmentId?:string;publicToken?:string}) {
+  let assessment;
+  if(payload.token){
+    if(!isSafeToken(payload.token,MAX_INTERNAL_TOKEN_LENGTH)) return jsonResponse({success:false},403);
+    const verified=await verifyInternalReportToken(payload.token);if(!verified)return jsonResponse({success:false},403);
+    const {data,error}=await supabaseAdmin.from("assessments").select("status,account_manager_id").eq("id",verified.assessmentId).maybeSingle();if(error)return jsonResponse({success:false},500);assessment=data;
+  }else{
+    if(!isUuid(payload.assessmentId)||!isSafeToken(payload.publicToken))return jsonResponse({success:false},403);
+    const validation=await validateAssessment(payload.assessmentId,payload.publicToken);assessment=validation.data;
+  }
+  if(!assessment||assessment.status!=="completed")return jsonResponse({success:false},403);
+  if(!assessment.account_manager_id)return jsonResponse({success:true,contact:null});
+  const {data:manager,error}=await supabaseAdmin.from("account_managers").select("name,email").eq("id",assessment.account_manager_id).eq("active",true).maybeSingle();
+  if(error)return jsonResponse({success:false},500);
+  return jsonResponse({success:true,contact:manager?{name:manager.name,email:manager.email}:null});
+}
+
+async function getInternalBriefing(payload: InternalReportPayload) {
+  const verified = await verifyInternalReportToken(payload.token);
+  if (!verified) return jsonResponse({success:false,error:"Link interno inválido ou expirado."},403);
+  const {data:assessment,error:assessmentError} = await supabaseAdmin.from("assessments").select("*").eq("id",verified.assessmentId).maybeSingle();
+  if(assessmentError || !assessment || assessment.status!=="completed") return jsonResponse({success:false,error:"Diagnóstico não encontrado ou não concluído."},404);
+  const {data:response,error:responseError}=await supabaseAdmin.from("assessment_responses").select("answers, calculated_result").eq("assessment_id",verified.assessmentId).maybeSingle();
+  if(responseError || !response) return jsonResponse({success:false,error:"Não foi possível carregar o briefing."},500);
+  const manager=SINGLE_NOTIFICATION_RECIPIENT;
+  const answers=getObject(response.answers);
+  const calculated=getCalculatedResult(response);
+  const executive=answers.executiveAssessment===true || assessment.source_ref==="executive" || String(assessment.methodology_version||"").endsWith("-executive");
+  const email=buildInternalNotificationEmail({assessment,answers,calculated,manager:manager || {name:"Responsável Concierge",email:""},executive,reportUrl:buildInternalReportUrl(payload.token,executive ? "executive" : "standard")});
+  return jsonResponse({success:true,subject:email.subject,html:email.html,companyName:assessment.company_name,methodologyVersion:assessment.methodology_version,expiresAt:new Date(verified.exp*1000).toISOString()});
 }
 
 /* =========================================================
    RESEND
 ========================================================= */
+
+const SINGLE_NOTIFICATION_RECIPIENT={name:"Fernando Muniz",email:"fernando.muniz@concierge.seg.br",public_ref:"fernando"};
+/** Fase de destinatário único: ref continua sendo atribuição, não condição de envio. */
+async function notificationRecipient(){
+  const select="id,name,email,public_ref,active";
+  const {data:existing,error}=await supabaseAdmin.from("account_managers").select(select).eq("public_ref",SINGLE_NOTIFICATION_RECIPIENT.public_ref).maybeSingle();
+  if(error)throw Error("Não foi possível consultar o destinatário interno.");
+  if(existing)return {...existing,...SINGLE_NOTIFICATION_RECIPIENT};
+  const {data:created,error:insertError}=await supabaseAdmin.from("account_managers").upsert({...SINGLE_NOTIFICATION_RECIPIENT,active:true},{onConflict:"public_ref",ignoreDuplicates:true}).select(select).maybeSingle();
+  if(insertError)throw Error("Não foi possível registrar o destinatário interno.");
+  if(created)return {...created,...SINGLE_NOTIFICATION_RECIPIENT};
+  const {data:concurrent,error:retryError}=await supabaseAdmin.from("account_managers").select(select).eq("public_ref",SINGLE_NOTIFICATION_RECIPIENT.public_ref).maybeSingle();
+  if(retryError||!concurrent)throw Error("Destinatário interno indisponível.");
+  return {...concurrent,...SINGLE_NOTIFICATION_RECIPIENT};
+}
 
 async function sendAssessmentNotification(
   assessmentId: string,
@@ -2355,10 +2409,8 @@ async function sendAssessmentNotification(
     };
   }
 
-  const testEmailOverride =
-    Deno.env.get(
-      "TEST_EMAIL_OVERRIDE",
-    ) || null;
+  // Destinatário único: nenhum override antigo pode encaminhar a terceiros.
+  const testEmailOverride = null;
 
   const resendFrom =
     Deno.env.get(
@@ -2452,47 +2504,14 @@ async function sendAssessmentNotification(
       calculated.scoringSnapshot,
     );
 
-  if (
-    !assessment
-      .account_manager_id
-  ) {
-    return {
-      sent: false,
-      reason:
-        "unassigned",
-    };
-  }
-
-  const {
-    data: manager,
-    error: managerError,
-  } = await supabaseAdmin
-    .from(
-      "account_managers",
-    )
-    .select(
-      "id, name, email, public_ref, active",
-    )
-    .eq(
-      "id",
-      assessment
-        .account_manager_id,
-    )
-    .eq(
-      "active",
-      true,
-    )
-    .single();
-
-  if (
-    managerError ||
-    !manager
-  ) {
-    return {
-      sent: false,
-      reason:
-        "manager_not_found",
-    };
+  const {data:delivered,error:deliveredError}=await supabaseAdmin.from("assessment_notifications").select("id,status").eq("assessment_id",assessmentId).eq("notification_type","email").eq("status","sent").limit(1).maybeSingle();
+  if(deliveredError)return {sent:false,reason:"notification_status_unavailable"};
+  if(delivered)return {sent:true,alreadySent:true};
+  let manager;
+  try{manager=await notificationRecipient();}catch(error){console.error("Falha ao preparar destinatário interno:",error instanceof Error?error.message:"Erro de cadastro");return {sent:false,reason:"default_recipient_unavailable"};}
+  if(!assessment.account_manager_id){
+    const {error:assignmentError}=await supabaseAdmin.from("assessments").update({account_manager_id:manager.id}).eq("id",assessmentId);
+    if(assignmentError)console.error("Não foi possível vincular o responsável padrão ao diagnóstico.");
   }
 
   const {
@@ -2599,12 +2618,11 @@ async function sendAssessmentNotification(
         ?.attempts || 0
     ) + 1;
 
-  // Alteração restrita ao conteúdo da notificação interna.
-  // Atribuição, destinatário, assinatura dos links e envio permanecem iguais.
+  // O conteúdo é interno. O envio é centralizado no destinatário único nesta fase.
   const isExecutiveAssessment =
     assessment.source_ref === "executive" ||
-    assessment.methodology_version === "v4.5-executive" ||
-    getString(calculated, ["methodologyVersion"]) === "v4.5-executive";
+    String(assessment.methodology_version || "").endsWith("-executive") ||
+    (getString(calculated, ["methodologyVersion"]) || "").endsWith("-executive");
 
   const internalReportToken = await createInternalReportToken(assessmentId);
   const internalReportUrl = internalReportToken
@@ -2620,6 +2638,7 @@ async function sendAssessmentNotification(
     calculated,
     manager,
     reportUrl: internalReportUrl,
+    briefingUrl: internalReportToken ? buildInternalReportUrl(internalReportToken, "executive").replace("?internalReport=", "?briefingInterno=") : null,
     testRecipient: testEmailOverride,
     executive: isExecutiveAssessment,
   });
@@ -3227,6 +3246,13 @@ async function completeAssessment(
     );
   }
 
+  if (payload.result.methodologyVersion === EXECUTIVE_METHODOLOGY) {
+    if(!isExecutiveAnswers(payload.answers)) return jsonResponse({success:false,error:"Respostas executivas inválidas para a metodologia."},400);
+    const r=calculateExecutiveResult(payload.answers);
+    const area=(key:string)=>r.areas.find(x=>x.key===key)?.score ?? null;
+    payload.result={...payload.result,methodologyVersion:EXECUTIVE_METHODOLOGY,overallScore:r.overall,networkScore:area("response"),endpointScore:area("protection"),continuityScore:area("continuity"),identityScore:area("identity"),priorityDomain:r.areas[0]?.key,priorityLabel:r.areas[0]?.label,findings:r.priorities.map(p=>({title:p.title,situation:p.why,consequence:p.why,action:p.action,area:p.area}))};
+  }
+
   const now =
     new Date()
       .toISOString();
@@ -3689,6 +3715,9 @@ Deno.serve(
           );
         }
 
+        case "report_contact": return withRequestHeaders(await getReportContact(payload),req);
+
+        case "internal_briefing":
         case "internal_report": {
           const error =
             validateInternalReportPayload(
@@ -3709,9 +3738,7 @@ Deno.serve(
           }
 
           return withRequestHeaders(
-            await getInternalReport(
-              payload,
-            ),
+            await (payload.action === "internal_briefing" ? getInternalBriefing(payload) : getInternalReport(payload)),
             req,
           );
         }

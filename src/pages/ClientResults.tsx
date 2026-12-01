@@ -1,3 +1,6 @@
+import InternalBriefingButton from '../components/InternalBriefingButton';
+import { useReportContact } from '../lib/report-contact';
+import { loadSession } from '../lib/assessment-session';
 import AssessmentLuminaReport from '../components/AssessmentLuminaReport';
 import { buildFullAssessmentReport } from '../lib/assessment-report';
 import {
@@ -94,10 +97,10 @@ type ResultChapter =
 
 const resultChapters: Array<{ key: ResultChapter; label: string; shortLabel: string }> = [
   { key: 'overview', label: 'Visão geral', shortLabel: 'Visão geral' },
-  { key: 'findings', label: 'O que encontramos', shortLabel: 'Achados' },
-  { key: 'impact', label: 'O que isso significa', shortLabel: 'Impacto' },
-  { key: 'actions', label: 'Por onde começar', shortLabel: 'Ações' },
-  { key: 'details', label: 'Detalhes do ambiente', shortLabel: 'Detalhes' },
+  { key: 'impact', label: 'Perguntas e impacto', shortLabel: 'Perguntas' },
+  { key: 'findings', label: 'Prioridades explicadas', shortLabel: 'Achados' },
+  { key: 'details', label: 'Contexto da operação', shortLabel: 'Contexto' },
+  { key: 'actions', label: 'Converse com a Concierge', shortLabel: 'Conversa' },
 ];
 
 const answerLabel = (value: unknown) => {
@@ -302,6 +305,12 @@ export default function ClientResults() {
             urlId,
           ),
     );
+
+  const reportSession=loadSession();
+  const savedReport=urlId?getSubmission(urlId):null;
+  const matchesSaved=!!savedReport?.assessmentId && savedReport.assessmentId===reportSession?.assessmentId;
+  const contactSession=!internalReportToken && !resultState.protected && (matchesSaved || (!urlId && !resultState.fromSubmission))?reportSession:null;
+  const contactState=useReportContact(contactSession?.assessmentId,contactSession?.editToken,internalReportToken);
 
   const [
     isInternalReportLoading,
@@ -1068,12 +1077,12 @@ export default function ClientResults() {
       description: 'A próxima parte organiza o que revisar primeiro sem transformar o diagnóstico em uma lista infinita de ações.',
     },
     actions: {
-      title: 'Por fim, os detalhes preservam exatamente o que foi informado',
-      description: 'A última parte reúne as respostas do assessment para facilitar a validação técnica na próxima conversa.',
+      title: 'Uma conversa com direção clara',
+      description: 'O relatório já oferece um ponto de partida para aprofundar o cenário com sua equipe.',
     },
     details: {
-      title: 'Leitura concluída',
-      description: 'O diagnóstico termina aqui, mas os próximos passos continuam disponíveis na seção de ações e no relatório em PDF.',
+      title: 'Vamos relacionar este contexto ao próximo passo',
+      description: 'Na próxima parte, veja como iniciar a conversa com a Concierge sem precisar preparar documentos.',
     },
   };
 
@@ -1181,19 +1190,19 @@ export default function ClientResults() {
         </div>
 
         <div className="mb-5 flex justify-end" data-pdf-ignore="true">
-          <button type="button" onClick={handleDownloadReport} disabled={isPdfGenerating} className="inline-flex items-center gap-2 rounded-xl border border-teal-500/25 bg-teal-500/10 px-5 py-3 text-sm font-semibold text-teal-200 disabled:opacity-60">
+          <InternalBriefingButton token={internalReportToken}/><button type="button" onClick={handleDownloadReport} disabled={isPdfGenerating || contactState.loading} className="inline-flex items-center gap-2 rounded-xl border border-teal-500/25 bg-teal-500/10 px-5 py-3 text-sm font-semibold text-teal-200 disabled:opacity-60">
             {isPdfGenerating ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
             {isPdfGenerating ? 'Gerando PDF...' : 'Baixar relatório completo'}
           </button>
         </div>
-        <AssessmentLuminaReport model={buildFullAssessmentReport(draftData)} chapter={activeChapter} all={pdfMode} />
+        <AssessmentLuminaReport model={buildFullAssessmentReport(draftData, contactState.contact)} chapter={activeChapter} all={pdfMode} />
 
         {!pdfMode && (
           <section className="mt-7 rounded-[22px] border border-cyan-300/[0.10] bg-gradient-to-r from-cyan-500/[0.06] via-[#071426]/82 to-teal-500/[0.05] p-5 md:p-6" data-pdf-ignore="true">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="max-w-3xl">
                 <div className="text-[10px] font-bold uppercase tracking-[.18em] text-cyan-300">
-                  {activeChapter === 'details' ? 'Fim da leitura' : 'Continue a leitura'}
+                  {activeChapter === 'actions' ? 'Fim da leitura' : 'Continue a leitura'}
                 </div>
                 <h4 className="mt-1.5 text-lg font-bold text-white">
                   {chapterBridgeCopy[activeChapter].title}
@@ -1203,7 +1212,7 @@ export default function ClientResults() {
                 </p>
               </div>
 
-              {activeChapter !== 'details' && (
+              {activeChapter !== 'actions' && (
                 <button
                   type="button"
                   onClick={() => {

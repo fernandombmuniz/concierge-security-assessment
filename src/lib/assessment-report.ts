@@ -1,3 +1,7 @@
+import { diagnosticConnections, edgeDescription, type DiagnosticConnection } from '../../supabase/functions/_shared/diagnostic-story.ts';
+import { concernContext, concernOrder, displayConcern } from '../../supabase/functions/_shared/concern-context.ts';
+import { buildRecommendedNextStep, type RecommendedNextStep } from '../../supabase/functions/_shared/next-step.ts';
+import { consultativeReadings, consultativeVersion } from '../../supabase/functions/_shared/consultative-engine.ts';
 import type { AssessmentData } from '../types';
 import { scoreAssessment, type DomainKey } from '../scoring';
 import { buildPriorityPlan } from './priority-engine';
@@ -23,6 +27,11 @@ export interface AssessmentReportModel {
   details: { title: string; rows: [string, string][] }[];
   financial?: { range: [number, number]; components: { label: string; range: [number, number]; basis: string }[]; assumptions: string };
   methodology: string;
+  connections?: DiagnosticConnection[];
+  equipment?: string;
+  operatingContext?: string;
+  nextStep: RecommendedNextStep;
+  reportContact:{name:string;email:string}|null;
 }
 export const LGPD_URL = 'https://www2.camara.leg.br/legin/fed/lei/2018/lei-13709-14-agosto-2018-787077-normaatualizada-pl.html';
 export const INCIDENT_URL = 'https://www.gov.br/anpd/pt-br/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis';
@@ -52,7 +61,7 @@ const labels: Record<string, string> = {
   immutable: 'Cópia imutável', isolated: 'Cópia separada / offline', separate_account: 'Conta separada', same_environment: 'Mesmo ambiente',
   once: 'Testado alguma vez', never: 'Nunca testado',
   dedicated: 'Pessoas dedicadas', scheduled: 'Rotina reservada', generalist_overloaded: 'Equipe acumula outras demandas', managed_support: 'Apoio especializado',
-  managed_24x7: 'Cobertura 24x7', on_call: 'Sobreaviso', ad_hoc: 'Acionamento quando alguém percebe', business_hours: 'Somente no expediente',
+  managed_24x7: 'Cobertura 24x7', on_call: 'Sobreaviso', ad_hoc: 'Depende da situação e de conseguir falar com alguém', business_hours: 'Somente no expediente',
   controlled: 'Uso com regras definidas', open: 'Uso sem regras claras', not_used: 'Não utiliza IA generativa',
   advanced: 'Proteção avançada', standard: 'Proteção adicional administrada', basic: 'Proteção básica',
   corporate_central: 'Local corporativo centralizado', mixed: 'Locais variados', endpoints: 'Computadores e notebooks', personal_cloud: 'Contas pessoais / não administradas', saas_only: 'Aplicações em nuvem',
@@ -101,10 +110,15 @@ function control(id: string, topic: keyof typeof topics, value: unknown, good: r
   };
 }
 const knownCount = (n: number) => n > 0 ? String(n) : 'Não informado';
+const countedLabel = (n:number,singular:string,plural:string) => n>0 ? `${n.toLocaleString('pt-BR')} ${n===1?singular:plural}` : `Quantidade de ${plural} não informada`;
+const declaredMbps = (value:string|number) => Number(value)>0 && Number.isFinite(Number(value)) ? `${Number(value).toLocaleString('pt-BR')} Mbps` : 'Não informada';
 const solution = (...parts: (string | undefined)[]) => parts.filter(x => x?.trim()).join(' ') || 'Solução não informada';
-const owner = 'Gestão e equipe de TI / parceiro responsável, a confirmar';
+const owner = 'Gestão e equipe de TI / parceiro responsável, a alinhar';
+const teamRange = (n: number) => n === 0 ? 'Não há equipe interna / não sei' : n === 1 ? '1 pessoa' : n <= 5 ? '2 a 5 pessoas' : 'Mais de 5 pessoas';
+const backupRange = (n: number) => !n ? 'Não sei informar' : n <= 100 ? 'Até 100 GB' : n <= 500 ? '100 a 500 GB' : n <= 1000 ? '500 GB a 1 TB' : n <= 5000 ? '1 a 5 TB' : 'Mais de 5 TB';
+const segmentation = (n: number) => n === 0 ? 'Não sei informar' : n === 1 ? 'Não' : n === 2 ? 'Parcialmente' : 'Sim, existe segmentação clara';
 
-export function buildFullAssessmentReport(a: AssessmentData): AssessmentReportModel {
+export function buildFullAssessmentReport(a: AssessmentData, reportContact:AssessmentReportModel['reportContact']=null): AssessmentReportModel {
   const r = scoreAssessment(a);
   const controls = [
     control('firewall', 'perimeter', a.firewallLevel, ['utm', 'ngfw', 'managed_ngfw'], `Proteção da internet: ${reportAnswerLabel(a.firewallLevel)}. ${solution(a.firewallVendor, a.firewallModel)}.`),
@@ -128,22 +142,26 @@ export function buildFullAssessmentReport(a: AssessmentData): AssessmentReportMo
   const areaDomain: Record<string, DomainKey> = { 'Internet e rede':'network', Computadores:'endpoint', 'Dados e backup':'backup', 'Contas e acessos':'identity', 'Resposta e governança':'identity' };
   controls.sort((x,y) => (r.scores[areaDomain[x.area]!] ?? 101) - (r.scores[areaDomain[y.area]!] ?? 101));
   const plan = buildPriorityPlan(a, r);
-  const proposedActions = plan.items.slice(0, 4).map(item => ({ title: item.title, reason: item.gap, action: item.action, owner, outcome: 'Escopo validado, responsável definido e evidência de funcionamento registrada.', support: item.commercialHint || 'Apoiar validação e implantação das medidas dentro do escopo acordado.' }));
+  const proposedActions = plan.items.slice(0, 4).map(item => ({ title: item.title, reason: item.gap, action: item.action, owner, outcome: 'Escopo validado, responsável definido e evidência de funcionamento registrada.', support: /sobrecarreg|acumula|equipe de ti|capacidade operacional/i.test(`${item.title} ${item.gap}`) ? 'Avaliar apoio operacional conforme as atividades e a cobertura que a TI precisa complementar.' : item.commercialHint || 'Apoiar validação e implantação das medidas dentro do escopo acordado.' }));
   const onlyUnknown = controls.every(c => c.state === 'unknown' || c.state === 'not-applicable');
-  const reportActions = onlyUnknown ? controls.filter(c => c.state === 'unknown').slice(0,3).map(c => ({title:`Confirmar: ${c.title.toLowerCase()}`,reason:'A resposta não permite confirmar a situação deste controle.',action:`Reunir a equipe responsável para confirmar a resposta e as evidências. ${c.action}`,owner,outcome:c.evidence,support:c.support})) : proposedActions;
+  const reportActions = onlyUnknown ? controls.filter(c => c.state === 'unknown').slice(0,3).map(c => ({title:`Confirmar: ${c.title.replace(/^./,v=>v.toLocaleLowerCase('pt-BR'))}`,reason:'A resposta não permite confirmar a situação deste controle.',action:`Reunir a equipe responsável para confirmar a resposta e as evidências. ${c.action}`,owner,outcome:c.evidence,support:c.support})) : proposedActions;
   const details: AssessmentReportModel['details'] = [
-    { title: 'Empresa e operação', rows: [['Empresa', a.companyName || 'Não informado'], ['Contato', a.contactName || 'Não informado'], ['Cargo', a.contactRole || 'Não informado'], ['Usuários', knownCount(a.users)], ['Dispositivos', knownCount(a.devices)], ['Unidades', knownCount(a.sites)], ['Equipe interna de TI', reportAnswerLabel(a.itTeamSize)], ['Rotina de segurança', reportAnswerLabel(a.securityOperationsModel)], ['Preocupação principal', a.mainConcern || 'Não informada']] },
-    { title: 'Internet e rede', rows: [['Proteção da internet', reportAnswerLabel(a.firewallLevel)], ['Solução', solution(a.firewallVendor, a.firewallModel)], ['Licença ativa', reportAnswerLabel(a.firewallLicense)], ['Administração', reportAnswerLabel(a.firewallManagement)], ['Monitoramento', reportAnswerLabel(a.monitoring)], ['Relatórios', reportAnswerLabel(a.firewallReporting)], ['Links', knownCount(a.internetLinkCount)], ...(a.links || []).map((l, i): [string,string] => [`Link ${i+1}`, l.speedMbps > 0 ? `${l.speedMbps} Mbps` : 'Não informado']), ['VPN em uso', reportAnswerLabel(a.vpnUsage)], ['Usuários remotos', reportAnswerLabel(a.vpnRemote)], ['Túneis entre unidades', reportAnswerLabel(a.vpnSite)], ['VLANs', knownCount(a.vlans)]] },
+    { title: 'Empresa e operação', rows: [['Empresa', a.companyName || 'Não informado'], ['Contato', a.contactName || 'Não informado'], ['Cargo', a.contactRole || 'Não informado'], ['Dispositivos', knownCount(a.devices)], ['Unidades', knownCount(a.sites)], ['Equipe interna de TI', teamRange(a.itTeamSize)], ['Rotina de segurança', reportAnswerLabel(a.securityOperationsModel)], ['Preocupação principal', displayConcern(a.mainConcern) || 'Não informada']] },
+    { title: 'Internet e rede', rows: [['Proteção da internet', reportAnswerLabel(a.firewallLevel)], ['Solução', solution(a.firewallVendor, a.firewallModel)], ['Licença ativa', reportAnswerLabel(a.firewallLicense)], ['Administração', reportAnswerLabel(a.firewallManagement)], ['Monitoramento', reportAnswerLabel(a.monitoring)], ['Relatórios', reportAnswerLabel(a.firewallReporting)], ['Links', knownCount(a.internetLinkCount)], ...(a.links || []).map((l, i): [string,string] => [`Link ${i+1}`, l.speedMbps > 0 ? declaredMbps(l.speedMbps) : 'Não informado']), ['VPN em uso', reportAnswerLabel(a.vpnUsage)], ['Usuários remotos', reportAnswerLabel(a.vpnRemote)], ['Túneis entre unidades', reportAnswerLabel(a.vpnSite)], ['Segmentação da rede', segmentation(a.vlans)]] },
     { title: 'Computadores e servidores', rows: [['Proteção', reportAnswerLabel(a.endpointLevel)], ['Solução', solution(a.endpointVendor, a.endpointProduct)], ['Computadores / notebooks', knownCount(a.endpointCount || a.devices)], ['Gestão', reportAnswerLabel(a.endpointManagementModel)], ['Resposta aos alertas', reportAnswerLabel(a.endpointResponse)], ['Inventário', reportAnswerLabel(a.assetInventory)], ['Vulnerabilidades', reportAnswerLabel(a.vulnerabilityManagement)], ['Servidores', reportAnswerLabel(a.servers)], ['Atualizações automáticas', reportAnswerLabel(a.autoUpdates)], ['Administradores locais', reportAnswerLabel(a.localAdmins)]] },
-    { title: 'Dados e continuidade', rows: [['Local dos dados', reportAnswerLabel(a.dataLocation)], ['Backup', reportAnswerLabel(a.backupLevel)], ['Solução', solution(a.backupVendor, a.backupProduct)], ['Volume', a.backupVolumeGb > 0 ? `${a.backupVolumeGb} GB` : 'Não informado'], ['Isolamento', reportAnswerLabel(a.backupIsolation)], ['Restauração', reportAnswerLabel(a.restoreTests)], ['Responsável', reportAnswerLabel(a.backupResponsibility)], ['Parada tolerada', reportAnswerLabel(a.maxDowntime)], ['Impacto da parada', a.operationalImpact === 'partial' ? 'Parte da operação afetada' : reportAnswerLabel(a.operationalImpact)]] },
+    { title: 'Dados e continuidade', rows: [['Local dos dados', reportAnswerLabel(a.dataLocation)], ['Backup', reportAnswerLabel(a.backupLevel)], ['Solução', solution(a.backupVendor, a.backupProduct)], ['Faixa de volume', backupRange(a.backupVolumeGb)], ['Isolamento', reportAnswerLabel(a.backupIsolation)], ['Restauração', reportAnswerLabel(a.restoreTests)], ['Responsável', reportAnswerLabel(a.backupResponsibility)], ['Parada tolerada', reportAnswerLabel(a.maxDowntime)], ['Impacto da parada', a.operationalImpact === 'partial' ? 'Parte da operação afetada' : reportAnswerLabel(a.operationalImpact)]] },
     { title: 'Contas e governança', rows: [['MFA', reportAnswerLabel(a.mfa)], ['Contas compartilhadas', reportAnswerLabel(a.sharedAccounts)], ['Remoção de acessos', reportAnswerLabel(a.offboarding)], ['Proteção de e-mail', reportAnswerLabel(a.emailProtection)], ['Resposta a incidentes', reportAnswerLabel(a.incidentResponse)], ['Fora do expediente', reportAnswerLabel(a.afterHoursResponse)], ['Uso de IA', reportAnswerLabel(a.aiUsageGovernance)], ['Dados sensíveis', reportAnswerLabel(a.sensitiveData)], ['Incidente anterior', reportAnswerLabel(a.incidentHistory)], ['Sistemas críticos', reportAnswerLabel(a.criticalSystems)]] },
   ];
+  applyConsultativeControls(controls, a as unknown as Record<string,unknown>, 'full');
   return {
+    reportContact,
+    nextStep: buildRecommendedNextStep(a as unknown as Record<string,unknown>, 'full'),
+    connections: diagnosticConnections(a as unknown as Record<string,unknown>,'full'), equipment: [edgeDescription(a as unknown as Record<string,unknown>),a.edgeEquipment?.includes('other')?a.edgeOther:''].filter(Boolean).join(' · '), operatingContext: `${countedLabel(a.endpointCount||a.devices,'computador','computadores')} · ${countedLabel(a.sites,'unidade','unidades')} · ${reportAnswerLabel(a.securityOperationsModel)}`,
     mode: 'full', company: a.companyName || 'Empresa não informada', contact: a.contactName || 'Não informado', score: r.overall,
     areas: (Object.keys(r.scores) as DomainKey[]).map(key => ({ label: plainDomainLabel(r.labels[key]), score: r.scores[key] })),
-    facts: [{ label: 'Usuários', value: knownCount(a.users) }, { label: 'Computadores', value: knownCount(a.endpointCount || a.devices) }, { label: 'Links', value: knownCount(a.internetLinkCount) }, { label: 'Frentes', value: '4' }],
-    controls, actions: reportActions,
-    impact: buildImpactContext(a), concern: a.mainConcern || 'Preocupação principal não informada', details,
+    facts: [{ label: 'Unidades', value: knownCount(a.sites) }, { label: 'Computadores', value: knownCount(a.endpointCount || a.devices) }, { label: 'Links', value: knownCount(a.internetLinkCount) }, { label: 'Frentes', value: '4' }],
+    controls, actions: prioritizedControls(controls,a.mainConcern).some(c=>c.state==='attention'||c.state==='unknown') ? prioritizedControls(controls,a.mainConcern).filter(c=>c.state==='attention'||c.state==='unknown').slice(0,3).map(c=>controlAction(c)) : reportActions,
+    impact: buildImpactContext(a), concern: displayConcern(a.mainConcern) || 'Preocupação principal não informada', details,
     financial: { range: r.impactRange, components: [{ label: 'Produtividade', range: r.impactComponents.productivity, basis: `${r.impactAssumptions.affectedPeople} pessoas afetadas × ${r.impactAssumptions.hours} horas × R$ 35 a R$ 65 por pessoa/hora.` }, { label: 'Recuperação técnica', range: r.impactComponents.technical, basis: !a.operationalImpact || a.operationalImpact === 'unknown' ? 'Impacto não confirmado: referência fixa do modelo entre R$ 2.000 e R$ 6.000.' : `Mínimo: R$ 3.000 + R$ 600 por servidor + R$ 25 por computador. Máximo: R$ 8.000 + R$ 1.800 por servidor + R$ 85 por computador. Base: ${Math.max(0, a.servers || 0)} servidores e ${Math.min(300, Math.max(a.endpointCount || 0, a.devices || 0))} computadores, limitada a 300.` }, { label: 'Interrupção operacional', range: r.impactComponents.disruption, basis: !a.operationalImpact || a.operationalImpact === 'unknown' ? `Impacto não confirmado: referência de ${a.sensitiveData === 'yes' || a.criticalSystems.length > 0 ? 'R$ 2.500 a R$ 7.000, pelo contexto declarado de dados ou sistemas críticos' : 'R$ 1.000 a R$ 4.000'}.` : `Base de ${a.sensitiveData === 'yes' || a.criticalSystems.length > 0 || a.operationalImpact === 'major' || a.operationalImpact === 'halt' ? 'R$ 4.500 a R$ 14.000' : 'R$ 1.800 a R$ 6.500'}, pelo contexto informado. Multiplicador por impacto: ${a.operationalImpact === 'low' ? '0,75' : a.operationalImpact === 'partial' ? '1' : a.operationalImpact === 'major' ? '1,35' : '1,7'}.` }], assumptions: `${r.impactAssumptions.people} pessoas de referência; ${r.impactAssumptions.affectedPeople} afetadas; ${r.impactAssumptions.hours} horas de parada simulada; produtividade entre R$ 35 e R$ 65 por pessoa/hora. Tempo e pessoas são premissas do modelo, sujeitas à validação. Componentes arredondados à centena mais próxima. Recuperação técnica e interrupção usam faixas paramétricas da metodologia atual; não são cotações nem faturamento perdido apurado.` },
     methodology: `Metodologia ${r.methodologyVersion}. A nota ponderada e as quatro frentes preservam o cálculo atual do Assessment. A distribuição abaixo descreve ${controls.length} respostas selecionadas e não recalcula a nota. Respostas desconhecidas recebem o tratamento previsto na metodologia; não comprovam ausência de controle.`,
   };
@@ -155,6 +173,7 @@ export interface ExecutiveReportAnswers {
   aiGovernance: string; afterHours: string; mainConcern: string;
 }
 export interface ExecutiveReportResult {
+  methodologyVersion?: string;
   overall: number; areas: {label: string; score: number}[];
   priorities: {title: string; why: string; action: string; area: string}[];
   impact: {label: string; copy: string};
@@ -162,11 +181,11 @@ export interface ExecutiveReportResult {
 const executiveLabels: Record<string, Record<string,string>> = {
   protection: { monitored: 'Proteção com acompanhamento dos alertas', basic: 'Proteção instalada, acompanhamento não confirmado', native: 'Proteção nativa do sistema', none: 'Sem proteção informada', unknown: 'Não sei informar' },
   backup: { tested: 'Backup com recuperação testada', exists: 'Existem cópias, recuperação não confirmada', partial: 'Backup parcial', none: 'Sem backup informado', unknown: 'Não sei informar' },
-  afterHours: { yes: 'Há quem acompanhe e possa agir fora do expediente', business_hours: 'Acompanhamento no expediente', ad_hoc: 'Acionamento quando alguém percebe', no: 'Ninguém acompanha fora do expediente', unknown: 'Não sei informar' },
+  afterHours: { yes: 'Há quem acompanhe e possa agir fora do expediente', business_hours: 'Acompanhamento no expediente', ad_hoc: 'Depende da situação e de conseguir falar com alguém', no: 'Ninguém acompanha fora do expediente', unknown: 'Não sei informar' },
   itOwner: { none: 'Sem responsável definido' },
 };
 const execLabel = (key: string, value: string) => executiveLabels[key]?.[value] || reportAnswerLabel(value);
-export function buildExecutiveAssessmentReport(a: ExecutiveReportAnswers, r: ExecutiveReportResult): AssessmentReportModel {
+export function buildExecutiveAssessmentReport(a: ExecutiveReportAnswers, r: ExecutiveReportResult, reportContact:AssessmentReportModel['reportContact']=null): AssessmentReportModel {
   const controls = [
     control('owner', 'response', a.itOwner, ['internal', 'outsourced', 'shared'], `Responsável por TI: ${execLabel('itOwner', a.itOwner)}.`),
     control('protection', 'endpoint', a.protection, ['monitored'], `Computadores: ${execLabel('protection', a.protection)}.`),
@@ -180,20 +199,69 @@ export function buildExecutiveAssessmentReport(a: ExecutiveReportAnswers, r: Exe
   const executiveAreas: Record<string, string> = { Computadores:'Proteção do ambiente', 'Dados e backup':'Dados e continuidade', 'Contas e acessos':'Contas e acessos', 'Resposta e governança':'Resposta e governança' };
   controls.sort((x,y) => (areaScore[executiveAreas[x.area]!] ?? 100) - (areaScore[executiveAreas[y.area]!] ?? 100));
   const ownerControl = controls.find(c => c.id === 'owner')!;
+  ownerControl.title = 'Responsabilidade pela tecnologia';
+  ownerControl.evidence = 'Responsável, atribuições e canais de contato confirmados com a empresa.';
   ownerControl.impact = ownerControl.state === 'unknown' ? 'Não foi possível confirmar quem coordena a TI. Sem essa definição, pode haver demora para identificar quem deve decidir e agir.' : 'Uma responsabilidade definida ajuda a coordenar prioridades e acionamentos. Vale confirmar atribuições, autonomia e cobertura; ter um fornecedor de TI não comprova resposta especializada a incidentes.';
   ownerControl.action = 'Confirmar o responsável, seus canais de contato e quem assume os acionamentos em sua ausência.';
+  applyConsultativeControls(controls, a as unknown as Record<string,unknown>, 'executive');
   const actionable = controls.filter(c => c.state === 'attention');
   const pending = controls.filter(c => c.state === 'unknown');
-  const ordered = [...actionable, ...pending, ...controls.filter(c => c.state === 'confirmed')];
+  const ordered = prioritizedControls(controls,a.mainConcern).filter(c=>c.state!=='not-applicable');
   const concern: Record<string,string> = { downtime: 'Paralisação da operação', data_loss: 'Perda de informações', fraud: 'Golpes e fraudes', leak: 'Vazamento de dados', invasion: 'Invasão ou ransomware', compliance: 'LGPD e responsabilidades', unsure: 'Ainda não definida' };
   return {
+    reportContact,
+    nextStep: buildRecommendedNextStep(a as unknown as Record<string,unknown>, 'executive'),
+    connections: diagnosticConnections(a as unknown as Record<string,unknown>,'executive'),
     mode: 'executive', company: a.companyName || 'Empresa não informada', contact: a.contactName || 'Não informado', score: r.overall,
-    areas: r.areas, facts: [{label:'Computadores',value:a.computerCount || 'Não informado'}, {label:'Internet',value:a.internetSpeedMbps ? `${a.internetSpeedMbps} Mbps` : 'Não informada'}, {label:'Controles lidos',value:String(controls.length)}, {label:'Formato',value:'Executivo'}],
+    areas: r.areas, facts: [{label:'Computadores',value:a.computerCount || 'Não informado'}, {label:'Internet principal',value:declaredMbps(a.internetSpeedMbps)}, {label:'Controles lidos',value:String(controls.length)}, {label:'Formato',value:'Executivo'}],
     controls,
     // The brief form has fewer answers. Do not infer firewall, topology or financial inputs.
-    actions: (ordered.length ? ordered : controls).slice(0, 3).map(c => ({ title: c.state === 'unknown' ? `Confirmar: ${c.title.toLowerCase()}` : c.title, reason: c.state === 'unknown' ? 'A resposta foi “não sei informar”. Primeiro é preciso confirmar a situação com a equipe responsável.' : c.impact, action: c.action, owner, outcome: c.evidence, support: c.support })),
+    actions: (ordered.length ? ordered : controls).slice(0,3).map(c=>controlAction(c)),
     impact: r.impact.copy, concern: concern[a.mainConcern] || a.mainConcern || 'Não informada',
     details: [{title:'Respostas do diagnóstico executivo', rows: [['Responsável por TI',execLabel('itOwner',a.itOwner)],['Impacto da parada',a.operationalImpact === 'partial' ? 'Parte da operação afetada' : reportAnswerLabel(a.operationalImpact)],['Proteção',execLabel('protection',a.protection)],['Backup',execLabel('backup',a.backup)],['MFA',reportAnswerLabel(a.mfa)],['Fora do expediente',execLabel('afterHours',a.afterHours)],['Uso de IA',reportAnswerLabel(a.aiGovernance)],['Preocupação principal',concern[a.mainConcern] || a.mainConcern || 'Não informada']] }],
-    methodology: 'A nota e os quatro indicadores preservam a metodologia atual da versão executiva. A distribuição descreve seis respostas de controle; impacto e preocupação principal contextualizam a leitura. O cálculo original atribui valores de referência a respostas desconhecidas. A nota não pode ser comparada diretamente à versão completa, que avalia outros critérios e pesos.',
+    methodology: r.methodologyVersion === 'v4.6-executive' ? `Metodologia v4.6-executive. Ferramentas sem acompanhamento e recuperação não confirmada recebem crédito parcial. Ter TI não eleva a nota de proteção. Respostas desconhecidas usam uma referência de incerteza e não comprovam ausência. Regras consultivas ${consultativeVersion}. A nota não é comparável à versão completa ou a metodologias anteriores.` : 'Metodologia v4.5-executive preservada para este diagnóstico histórico. Respostas desconhecidas usam os valores de referência originais. A nota não é comparável à versão completa ou à metodologia v4.6-executive.',
   };
+}
+
+function applyConsultativeControls(controls: ReportControl[], answers: Record<string,unknown>, mode:'full'|'executive') {
+  for(const rule of consultativeReadings(answers, mode)) for(const id of rule.controlIds) {
+    const c=controls.find(item=>item.id===id);
+    if(c && c.state!=='unknown' && c.state!=='not-applicable') {c.impact=rule.interpretation;c.action=rule.action;c.evidence=rule.evidence;}
+  }
+}
+
+export function prioritizedControls(controls:ReportControl[], concern:unknown){
+  const states={attention:0,unknown:1,confirmed:2,'not-applicable':3};
+  return [...controls].sort((a,b)=>states[a.state]-states[b.state]||concernOrder(concern,[a.id])-concernOrder(concern,[b.id]));
+}
+function controlAction(c:ReportControl):ReportAction{
+  const outcomes:Record<string,string>={backup:'Caminho de recuperação e seus limites conhecidos.',restore:'Capacidade de recuperação e tempo de retorno demonstrados.',mfa:'Contas protegidas e exceções identificadas.',shared:'Acessos e responsabilidade individual esclarecidos.',offboarding:'Remoção de acessos e responsáveis acordados.','after-hours':'Contatos, cobertura e ações autorizadas acordados.',incident:'Papel de cada responsável e fluxo de resposta definidos.',protection:'Cobertura dos computadores e tratamento de alertas esclarecidos.',endpoint:'Cobertura dos computadores e tratamento de alertas esclarecidos.'};
+  return {title:c.state==='unknown'?`Confirmar: ${c.title.replace(/^./,v=>v.toLocaleLowerCase('pt-BR'))}`:c.title,reason:c.state==='unknown'?'A resposta não permite confirmar a situação. Esclarecer esse ponto orienta a decisão.':c.impact,action:c.action,owner,outcome:outcomes[c.id]||'Cobertura, responsáveis e próximo ajuste definidos.',support:c.support};
+}
+export function reportNarrative(m:AssessmentReportModel){
+  const context=concernContext(m.concern);const controls=prioritizedControls(m.controls,m.concern);
+  const family=(id:string)=>['backup','restore','isolation'].includes(id)?'recovery':['incident','after-hours','monitoring','endpoint-response','owner'].includes(id)?'response':['mfa','shared','offboarding'].includes(id)?'identity':['firewall','threat','reporting'].includes(id)?'network':id;
+  const used=new Set<string>();
+  const priorities=controls.filter(c=>{if(c.state!=='attention'&&c.state!=='unknown')return false;const key=family(c.id);if(used.has(key))return false;used.add(key);return true;}).slice(0,3);
+  const favorable=controls.filter(c=>c.state==='confirmed').slice(0,2);
+  const unknown=controls.filter(c=>c.state==='unknown');
+  const describe=(c:ReportControl)=>{
+    if(c.state==='unknown')return `a situação de ${c.title.replace(/^./,v=>v.toLocaleLowerCase('pt-BR'))} ainda é desconhecida`;
+    if(['backup','restore','isolation'].includes(c.id))return /sem backup|sem processo|não existe/i.test(c.informed)?'não foi informado um processo de recuperação apoiado em cópias':'as cópias declaradas ainda precisam ser relacionadas à capacidade e ao tempo de recuperação';
+    if(c.id==='mfa')return /parcial/i.test(c.informed)?'a confirmação adicional foi declarada apenas para parte das contas':'a proteção dos acessos importantes precisa ser aprofundada';
+    if(c.id==='after-hours')return /depende|conseguir falar/i.test(c.informed)?'o acionamento fora do expediente depende de conseguir contato':/no expediente/i.test(c.informed)?'o tratamento fora do expediente ficaria para o próximo período de atendimento':'a cobertura de resposta fora do expediente precisa ser esclarecida';
+    if(['endpoint','protection','endpoint-response'].includes(c.id))return /sem proteção|ausência|inexistente/i.test(c.informed)?'não foi informada proteção para os computadores':'é preciso ligar a proteção declarada ao acompanhamento dos alertas e às ações de resposta';
+    if(c.id==='ai')return 'o uso de IA precisa ser relacionado a orientações sobre ferramentas e informações';
+    return `a abrangência de ${c.title.replace(/^./,v=>v.toLocaleLowerCase('pt-BR'))} precisa ser aprofundada`;
+  };
+  const observations=[...new Set(priorities.map(describe).map(text=>text.trim().replace(/[;.]+$/,'')))];
+  const summary=priorities.length>0&&priorities.every(c=>c.state==='unknown') ? 'Ainda não há informações suficientes para avaliar os controles selecionados. O próximo passo é esclarecer o cenário com a equipe, reconhecendo que informação desconhecida não comprova proteção ausente.' : observations.length ? observations.map(text=>text.replace(/^./,v=>v.toLocaleUpperCase('pt-BR'))+'.').join(' ') : 'As respostas descrevem uma estrutura favorável. A conversa deve reconhecer o que funciona e compreender sua abrangência, antes de discutir qualquer complemento.';
+  const openingTitles={invasion:'Ransomware: o que sustenta a continuidade?',leak:'Dados sensíveis: quem pode acessar e compartilhar?',data_loss:'Se os dados faltarem, como a operação volta?',downtime:'Uma interrupção: como manter a empresa funcionando?',fraud:'Golpes e fraudes: onde reforçar a proteção?',compliance:'Proteção de dados: práticas e responsabilidades',general:'Onde a proteção precisa ganhar consistência'};
+  const openingSubtitles={invasion:'Recuperação dos dados, proteção das contas e resposta a incidentes precisam funcionar em conjunto.',leak:'Acessos, compartilhamento e resposta precisam acompanhar a importância dos dados.',data_loss:'Ter cópias é o início. Recuperar o que a empresa precisa é o resultado a confirmar.',downtime:'O tempo de retorno depende dos serviços essenciais, da recuperação e de quem pode agir.',fraud:'A proteção das contas e a validação das solicitações ajudam a reduzir oportunidades de fraude.',compliance:'Práticas, responsáveis e evidências orientam a evolução, sem substituir uma avaliação de conformidade.',general:'Uma leitura das respostas para reconhecer o que funciona e esclarecer o que ainda limita a decisão.'};
+  return {context,priorities,favorable,unknown,summary,openingTitle:openingTitles[context.key],openingSubtitle:openingSubtitles[context.key]};
+}
+export function reportAreaState(m:AssessmentReportModel,label:string):ControlState{
+  const normal=label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const ids=/conta|identidade|acesso/.test(normal)?(m.mode==='full'?['mfa','shared','offboarding','incident','after-hours','ai']:['mfa','shared','offboarding']):/dado|backup|continuidade/.test(normal)?['backup','restore','isolation']:/computador|protecao do ambiente|endpoint/.test(normal)?['protection','endpoint','endpoint-response','inventory','vulnerability']:/rede|internet/.test(normal)?['firewall','threat','monitoring','reporting']:['owner','after-hours','incident','ai'];
+  const controls=m.controls.filter(c=>ids.includes(c.id));return controls.some(c=>c.state==='attention')?'attention':controls.some(c=>c.state==='unknown')?'unknown':controls.some(c=>c.state==='confirmed')?'confirmed':'not-applicable';
 }

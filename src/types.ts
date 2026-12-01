@@ -170,6 +170,8 @@ export interface AssessmentData {
   links: { speedMbps: number }[];
   networkUsage: 'light' | 'medium' | 'high';
 
+  edgeEquipment?: string[];
+  edgeOther?: string;
   firewallLevel: FirewallLevel;
   firewallVendor: string;
   firewallModel: string;

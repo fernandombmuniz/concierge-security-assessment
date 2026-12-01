@@ -1,3 +1,4 @@
+import { EDGE_OPTIONS, edgeEquipment, toggleEdge } from '../../supabase/functions/_shared/diagnostic-story.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -134,19 +135,10 @@ export default function AssessmentForm() {
   };
 
   const setFirewallLevel = (value: AssessmentData['firewallLevel']) => {
-    const inferredThreat: AssessmentData['firewallThreatPrevention'] =
-      value === 'none' || value === 'isp'
-        ? 'no'
-        : value === 'router' || value === 'utm'
-          ? 'partial'
-          : value === 'ngfw' || value === 'managed_ngfw'
-            ? 'yes'
-            : 'unknown';
-
     setA((current) => ({
       ...current,
       firewallLevel: value,
-      firewallThreatPrevention: inferredThreat,
+      firewallThreatPrevention: value === current.firewallLevel ? current.firewallThreatPrevention : 'unknown',
       firewallVendor:
         value === 'router'
           ? 'MikroTik / roteador corporativo'
@@ -159,6 +151,13 @@ export default function AssessmentForm() {
                 : current.firewallVendor,
     }));
   };
+
+  const setEdge = (value:string) => setA(current => {
+    const selected=toggleEdge(edgeEquipment(current as unknown as Record<string,unknown>),value);
+    const hasFirewall=selected.includes('firewall');
+    const level:AssessmentData['firewallLevel']=hasFirewall&&['utm','ngfw','managed_ngfw'].includes(current.firewallLevel)?current.firewallLevel:hasFirewall?'unknown':selected.includes('router')?'router':selected.includes('isp')?'isp':'unknown';
+    return {...current,edgeEquipment:selected,edgeOther:selected.includes('other')?(current.edgeOther||''):'',firewallLevel:level,firewallThreatPrevention:level===current.firewallLevel?current.firewallThreatPrevention:'unknown',firewallVendor:level===current.firewallLevel?current.firewallVendor:''};
+  });
 
   useEffect(() => {
     localStorage.setItem('concierge-client-assessment-step-v2', String(step));
@@ -366,24 +365,20 @@ export default function AssessmentForm() {
             {panel === 0 && <Section
               eyebrow="Proteção da internet"
               title="Primeiro, identifique a camada de proteção que existe hoje"
-              description="Uma pergunta sobre tecnologia e poucas perguntas sobre operação. Sem repetir fabricante, categoria e capacidade em campos diferentes."
+              description="Identifique os equipamentos e como a proteção é acompanhada no dia a dia."
             >
-              <Field label="Como a empresa protege hoje a conexão com a internet?">
-                <ChoiceGrid>
-                  {([
-                    ['isp', 'Apenas o roteador/equipamento da operadora'],
-                    ['router', 'MikroTik ou outro roteador corporativo'],
-                    ['utm', 'Firewall open source, como pfSense ou OPNsense'],
-                    ['ngfw', 'Firewall corporativo NGFW, como Fortinet, SonicWall ou Sophos'],
-                    ['managed_ngfw', 'Firewall gerenciado por equipe ou serviço especializado'],
-                    ['unknown', 'Não sei informar'],
-                  ] as Array<[AssessmentData['firewallLevel'], string]>).map(([value, label]) => (
-                    <Choice key={value} selected={a.firewallLevel === value} onClick={() => setFirewallLevel(value)}>{label}</Choice>
-                  ))}
-                </ChoiceGrid>
-              </Field>
+              <div className="space-y-3" role="group" aria-label="Equipamentos entre internet e rede">
+                <p className="text-sm font-semibold text-slate-100">O que existe entre os links de internet e a rede da empresa?</p>
+                <p className="text-xs text-slate-400">Pode marcar mais de uma opção. Identificar o equipamento ajuda a entender sua função.</p>
+                <ChoiceGrid>{Object.entries(EDGE_OPTIONS).map(([value,label])=><button type="button" role="checkbox" aria-checked={edgeEquipment(a as unknown as Record<string,unknown>).includes(value)} key={value} className={`rounded-xl border px-4 py-3 text-left text-sm ${edgeEquipment(a as unknown as Record<string,unknown>).includes(value)?'border-cyan-400 bg-cyan-400/10 text-white':'border-slate-700 text-slate-300'}`} onClick={()=>setEdge(value)}>{label}</button>)}</ChoiceGrid>
+                {a.edgeEquipment?.includes('other')&&<Field label="Qual outro equipamento? (opcional)"><input className={input} maxLength={160} value={a.edgeOther||''} onChange={e=>set('edgeOther',e.target.value)} /></Field>}
+              </div>
+              {edgeEquipment(a as unknown as Record<string,unknown>).includes('firewall')&&<Field label="Qual tipo de firewall é utilizado?">
+                <ChoiceGrid>{([['utm','Firewall open source, como pfSense ou OPNsense'],['ngfw','Firewall corporativo, como Fortinet, SonicWall ou Sophos'],['managed_ngfw','Firewall com gestão especializada'],['unknown','Não sei informar']] as Array<[AssessmentData['firewallLevel'],string]>).map(([value,label])=><Choice key={value} selected={a.firewallLevel===value} onClick={()=>setFirewallLevel(value)}>{label}</Choice>)}</ChoiceGrid>
+              </Field>}
+              <Field label="Há prevenção de ameaças ativa na proteção da rede?" help="Por exemplo, inspeção ou bloqueio de ameaças além das regras de conexão."><ChoiceGrid>{([['yes','Sim'],['partial','Em parte'],['no','Não'],['unknown','Não sei informar']] as const).map(([value,label])=><Choice key={value} selected={a.firewallThreatPrevention===value} onClick={()=>set('firewallThreatPrevention',value)}>{label}</Choice>)}</ChoiceGrid></Field>
 
-              <Field label="Modelo ou solução, se souber" help="Um único campo basta. Ex.: FortiGate 50G, SonicWall TZ280, RB4011, pfSense.">
+              <Field label="Marca / modelo dos equipamentos, se souber" help="Opcional. Se houver mais de um, indique qual modelo corresponde a cada equipamento.">
                 <input className={input} value={a.firewallModel} onChange={(e) => set('firewallModel', e.target.value)} placeholder="Opcional" />
               </Field>
 
