@@ -1,3 +1,4 @@
+import { Stage } from '../components/Stage';
 import InternalBriefingButton from '../components/InternalBriefingButton';
 import { useReportContact } from '../lib/report-contact';
 import { loadSession } from '../lib/assessment-session';
@@ -1087,9 +1088,7 @@ export default function ClientResults() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#07101f] px-4 py-7 text-white md:py-10">
-      <CyberBackdrop />
-      <div
+<Stage label="Resultado completo">      <div
         className="relative z-10 mx-auto max-w-5xl"
         data-assessment-report="true"
       >
@@ -1147,6 +1146,7 @@ export default function ClientResults() {
                 <button
                   key={chapter.key}
                   type="button"
+                  aria-current={activeChapter===chapter.key?"step":undefined}
                   onClick={() => goToChapter(chapter.key)}
                   className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${
                     activeChapter === chapter.key
@@ -1178,6 +1178,7 @@ export default function ClientResults() {
                     key={chapter.key}
                     type="button"
                     aria-label={`Abrir ${chapter.label}`}
+                  aria-current={activeChapter===chapter.key?"step":undefined}
                     onClick={() => goToChapter(chapter.key)}
                     className={`h-2.5 rounded-full transition ${
                       chapter.key === activeChapter ? 'w-7 bg-cyan-400' : 'w-2.5 bg-slate-700'
@@ -1649,6 +1650,6 @@ export default function ClientResults() {
           </div>
         </div>
       )}
-    </main>
+    </Stage>
   );
 }

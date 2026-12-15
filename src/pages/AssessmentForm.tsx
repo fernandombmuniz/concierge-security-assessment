@@ -1,3 +1,4 @@
+import { Stage } from '../components/Stage';
 import { EDGE_OPTIONS, edgeEquipment, toggleEdge } from '../../supabase/functions/_shared/diagnostic-story.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -25,7 +26,6 @@ import type {
 import { loadDraft, saveDraft, saveSubmission } from '../storage';
 import { completeAssessment, saveAssessmentProgress } from '../lib/assessment.functions';
 import { loadSession } from '../lib/assessment-session';
-import { ConciergeBrandLockup, TechnicalShell } from '../components/ExecutiveVisual';
 
 const input =
   'w-full rounded-xl border border-slate-700/80 bg-[#050d1b]/85 px-4 py-3.5 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10';
@@ -239,7 +239,7 @@ export default function AssessmentForm() {
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     });
 
     return () => window.cancelAnimationFrame(frame);
@@ -252,7 +252,8 @@ export default function AssessmentForm() {
       ? Boolean(a.companyName.trim() && a.contactName.trim() && a.contactEmail.trim())
       : Boolean((a.endpointCount || a.devices) > 0 && a.sites > 0));
 
-  const goBack = () => {
+  const [back,direction]=useState(false);
+  const goBack = () => {direction(true);
     if (isSubmitting) return;
     if (panel > 0) {
       setPanel((current) => current - 1);
@@ -261,20 +262,20 @@ export default function AssessmentForm() {
       setStep(previousStep);
       setPanel(panelCounts[previousStep] - 1);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
-  const goForward = () => {
+  const goForward = () => {direction(false);
     if (isSubmitting || !canAdvancePanel) return;
     if (panel < panelCount - 1) {
       setPanel((current) => current + 1);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'instant' });
       return;
     }
     if (step < steps.length - 1) {
       setStep((currentStep) => currentStep + 1);
       setPanel(0);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   };
 
@@ -282,22 +283,7 @@ export default function AssessmentForm() {
     return <main className="min-h-screen bg-[#07101f]" />;
   }
 
-  return (
-    <TechnicalShell>
-      <div className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-cyan-300/[0.10] bg-[#081426]/68 px-4 py-3 backdrop-blur-md sm:px-5">
-        <ConciergeBrandLockup compact />
-        <div className="w-full max-w-[220px]">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
-            <span>{current.name}</span>
-            <span>Etapa {step + 1} de {steps.length}</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
-            <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-teal-400 transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
-          </div>
-        </div>
-      </div>
-
-      <Card>
+return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step).reduce<number>((a,b)=>a+b,0)+panel+1} total={10} back={back}>      <Card>
         <div className="mb-6 flex flex-col justify-between gap-4 border-b border-cyan-300/[0.08] pb-5 sm:flex-row sm:items-start">
           <div className="flex gap-3.5">
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-cyan-400/20 bg-cyan-500/10">
@@ -825,8 +811,8 @@ export default function AssessmentForm() {
         <div className="mt-7 flex items-center justify-between border-t border-cyan-300/[0.08] pt-5">
           <button
             className="flex items-center gap-2 rounded-xl px-4 py-3 text-slate-300 transition hover:bg-slate-800/60 disabled:cursor-not-allowed disabled:opacity-30"
-            disabled={(step === 0 && panel === 0) || isSubmitting}
-            onClick={goBack}
+            disabled={isSubmitting}
+            onClick={step===0&&panel===0?()=>window.location.assign('/'):goBack}
           >
             <ArrowLeft size={18} />Voltar
           </button>
@@ -868,6 +854,6 @@ export default function AssessmentForm() {
           </div>
         </div>
       )}
-    </TechnicalShell>
+    </Stage>
   );
 }

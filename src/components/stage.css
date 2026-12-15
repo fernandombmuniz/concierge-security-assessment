@@ -1,0 +1,517 @@
+.cs {
+  --ink: #07264a;
+  --muted: #465f78;
+  --line: #c6d7e5;
+  --paper: #fff;
+  --accent: #007580;
+  --wash: #def6fa;
+  --bg: #eff5fb;
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 72% 34%, #12b7c810, transparent 56%), var(--bg);
+  color: var(--ink);
+  padding: 24px 5vw 42px;
+  font:
+    16px/1.55 Inter,
+    "Assessment Jakarta",
+    Arial,
+    sans-serif;
+}
+.cs[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #edf5ff;
+  --muted: #b4c7dd;
+  --paper: #0b192c;
+  --line: #293f56;
+  --accent: #43d6e4;
+  --wash: #083445;
+  --bg: #030c19;
+}
+.cs-head,
+.cs-meter,
+.cs-key {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.cs-head {
+  margin: auto;
+  max-width: 1440px;
+  line-height: 1.3;
+}
+.cs-head img {
+  width: 34px;
+}
+.cs-head strong {
+  font-size: 20px;
+  letter-spacing: -1px;
+}
+.cs small {
+  display: block;
+  font:
+    600 11px/1.65 "JetBrains Mono",
+    monospace;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.cs button,
+.cs a {
+  cursor: pointer;
+}
+.cs button:disabled {
+  cursor: default;
+}
+.cs-head button {
+  margin-left: auto;
+  padding: 11px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+.cs-head svg {
+  width: 19px;
+  height: 19px;
+}
+.cs :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.cs-hero,
+.cs-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6vw;
+}
+.cs-hero {
+  max-width: 1280px;
+  min-height: 76svh;
+  margin: auto;
+}
+.cs h1,
+.cs legend,
+.cs .cs-result h1 {
+  color: var(--ink);
+  font:
+    800 clamp(38px, 5.25vw, 86px)/1.04 "Inter Tight",
+    Inter,
+    "Assessment Jakarta",
+    sans-serif;
+  letter-spacing: -0.065em;
+  margin: 18px 0;
+}
+.cs em {
+  color: var(--accent);
+  font-style: normal;
+}
+.cs-hero p,
+.cs .cs-result p {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 49ch;
+}
+.cs-path > :is(a, button) {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  gap: 24px;
+  border-top: 1px solid var(--line);
+  padding: 28px 4px;
+  position: relative;
+}
+.cs-path > :last-child:is(button) {
+  border-bottom: 1px solid var(--line);
+}
+.cs-path > :is(a, button):hover,
+.cs-dims button:hover {
+  background: var(--wash);
+}
+.cs-path > b,
+.cs-path b:first-child {
+  white-space: nowrap;
+  font-size: clamp(24px, 3vw, 48px);
+  letter-spacing: -0.06em;
+  color: var(--accent);
+}
+.cs-path strong {
+  display: block;
+  color: var(--ink);
+  font-size: 21px;
+}
+.cs-path span {
+  color: var(--muted);
+}
+.cs-path > :is(a, button) > svg {
+  margin-left: auto;
+  flex: none;
+  color: var(--accent);
+}
+.cs-path > :is(a, button):before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #0090a0;
+  border-radius: 100%;
+  position: absolute;
+  top: -4px;
+}
+.cs-meter,
+.cs-form {
+  max-width: 940px;
+  margin: 32px auto;
+}
+.cs-meter progress {
+  flex: 1;
+  height: 4px;
+  accent-color: var(--accent);
+  background: var(--line);
+}
+.cs progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.cs progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.cs-form:focus {
+  outline: none;
+}
+.cs-form :is(h1, legend),
+.cs .cs-result h1 {
+  font-size: clamp(29px, 3.3vw, 52px);
+  line-height: 1.13;
+}
+.cs-form fieldset {
+  min-width: 0;
+}
+.cs-form fieldset > div {
+  margin: 26px 0;
+}
+.cs
+  :is([class*="bg-["], [class*="bg-slate-"], [class*="bg-gradient-"]):not(
+    button,
+    input,
+    textarea,
+    select
+  ) {
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.cs [class*="border-"] {
+  border-color: var(--line);
+}
+.cs [class*="text-slate-"] {
+  color: var(--muted);
+}
+.cs :is(.text-white, .text-slate-100, .text-slate-200) {
+  color: var(--ink);
+}
+.cs :is([class*="text-teal-"], [class*="text-emerald-"], [class*="text-cyan-"]) {
+  color: var(--accent);
+}
+.cs [class*="text-amber-"] {
+  color: #a75300;
+}
+.cs[data-theme="dark"] [class*="text-amber-"] {
+  color: #ffc674;
+}
+.cs :is(input, textarea, select, button.border) {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.cs input::placeholder {
+  color: var(--muted);
+}
+.cs button:is([aria-pressed="true"], [aria-checked="true"], .border-cyan-400\/55) {
+  background: var(--wash);
+  border-color: var(--accent);
+}
+.cs-form button[aria-pressed] {
+  min-height: 56px;
+  font-size: 15px;
+}
+.cs-form button span.rounded-full {
+  border-color: var(--accent);
+}
+.cs button[class*="from-cyan-"] {
+  background: #12b7c8;
+  color: #002346;
+  box-shadow: none;
+  min-width: 0;
+}
+.cs-form > div:first-child,
+.cs-form section {
+  border: none;
+  padding: 0;
+}
+.cs-form section > div:last-child.flex {
+  padding-inline: 0;
+}
+.cs-in {
+  animation: cs-in 0.23s ease-out;
+}
+@keyframes cs-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--move, 8px));
+  }
+}
+.cs .assessment-lumina:not(.al-export) {
+  --al-text: var(--ink);
+  --al-bg: var(--paper);
+  --al-muted: var(--muted);
+  --al-line: var(--line);
+  --al-cyan: var(--accent);
+  color: var(--ink);
+}
+.cs[data-theme="light"]
+  .assessment-lumina:not(.al-export)
+  .al-page
+  :is(article, header, footer, p, span, h3, a, li, div) {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--line);
+}
+.cs-result {
+  padding: 32px 0;
+}
+.cs .cs-result > p {
+  max-width: none;
+}
+.cs-split {
+  margin-top: 24px;
+  gap: 4vw;
+}
+.cs-split article {
+  background: var(--paper);
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  padding: 28px;
+}
+.cs .cs-result h2 {
+  font-size: 26px;
+  margin: 12px 0;
+}
+.cs .cs-split p {
+  font-size: 15px;
+  margin-top: 10px;
+}
+.cs hr {
+  margin: 18px 0;
+  border-color: var(--line);
+}
+.cs-ring {
+  width: 246px;
+  position: relative;
+  margin: auto;
+  text-align: center;
+  font-size: 12px;
+}
+.cs-ring > div {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 100%;
+  pointer-events: none;
+}
+.cs-ring b {
+  font-size: 38px;
+  line-height: 1.2;
+  letter-spacing: -0.06em;
+}
+.cs-ring svg {
+  display: block;
+  width: 100%;
+}
+.cs-ring .attention,
+.cs-key i.attention {
+  fill: #df870f;
+  background: #df870f;
+}
+.cs-ring .confirmed,
+.cs-key i.confirmed {
+  fill: #0db3b2;
+  background: #0db3b2;
+}
+.cs-ring .unknown,
+.cs-key i.unknown {
+  fill: var(--paper);
+  stroke: #8296b2;
+  border: 2px solid #8296b2;
+}
+.cs-ring .not-applicable,
+.cs-key i.not-applicable {
+  fill: #aab4c0;
+  background: #aab4c0;
+}
+.cs-dims {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.cs-dims button {
+  padding: 7px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+.cs-dims button[aria-pressed="true"]:before {
+  content: "✓ ";
+}
+.cs-dims span {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+.cs-key {
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin-top: 12px;
+  gap: 10px;
+}
+.cs-key i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+.cs-static {
+  --paper: #07192b;
+  display: grid;
+  grid-template-columns: 24% 1fr;
+  align-items: center;
+  gap: 20px;
+}
+.cs-static .cs-ring {
+  width: 100%;
+  max-width: 210px;
+}
+.cs-static .cs-key {
+  justify-content: start;
+}
+.cs-static .cs-dims {
+  margin-top: 10px;
+  font-size: 15px;
+}
+.cs-static .cs-dims span,
+.cs-static .cs-key {
+  font-size: 14px;
+}
+@media (max-width: 800px) {
+  .cs {
+    padding: 17px 4vw;
+  }
+  .cs-hero,
+  .cs-split {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .cs-hero {
+    padding: 42px 0;
+    min-height: auto;
+  }
+  .cs-path > :is(a, button) {
+    gap: 14px;
+    padding: 20px 0;
+  }
+  .cs-path span {
+    font-size: 14px;
+  }
+  .cs-form,
+  .cs-meter {
+    margin: 20px auto;
+  }
+  .cs-form button {
+    padding: 12px;
+  }
+  .cs-split article {
+    padding: 18px;
+  }
+  .cs-ring {
+    width: 206px;
+  }
+  .cs-head small {
+    font-size: 10px;
+  }
+  .cs-form fieldset > div {
+    margin: 14px 0;
+  }
+  .cs-form section > div:last-child.flex {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg);
+    z-index: 2;
+    padding-block: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.cs button[aria-current="step"] {
+  background: var(--wash);
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.cs [data-assessment-report] > header > :not(nav) {
+  display: none;
+}
+.cs-form > div > div.mt-7.flex {
+  background: var(--bg);
+  padding-block: 12px;
+  z-index: 3;
+}
+@media (min-width: 1100px) {
+  .cs-four {
+    position: relative;
+    padding-top: 32px;
+  }
+  .cs-four .cs-ring {
+    width: 296px;
+  }
+  .cs-four .cs-dims {
+    position: absolute;
+    inset: 0 0 35px;
+    align-content: space-between;
+    justify-content: space-between;
+    grid-template-columns: 36% 36%;
+    pointer-events: none;
+  }
+  .cs-four .cs-dims button {
+    pointer-events: auto;
+  }
+  .cs-four .cs-key {
+    margin-top: 40px;
+  }
+}
+.cs-form button.border:hover {
+  outline: 1px solid var(--accent);
+}
+.cs-form [role="checkbox"][aria-checked="true"]:before {
+  content: "✓ ";
+  font-weight: 800;
+}
+.cs .cs-form div.fixed[role="status"] {
+  background: var(--bg);
+}
+.cs .cs-form div.fixed[role="status"] > div {
+  background: var(--paper);
+}
+.cs-form button {
+  scroll-margin-block: 90px;
+}
+@media (max-width: 800px) {
+  .cs-form > div > div.mt-7.flex {
+    position: sticky;
+    bottom: 0;
+  }
+}
