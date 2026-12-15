@@ -1,4 +1,4 @@
-import { Stage, Intro } from "../components/Stage";
+import { Stage, Intro, moveStep } from "../components/Stage";
 import InternalBriefingButton from "../components/InternalBriefingButton";
 import { useReportContact } from "../lib/report-contact";
 import { calculateExecutiveResult, EXECUTIVE_METHODOLOGY } from "../lib/executive-assessment-model";
@@ -1362,10 +1362,10 @@ export default function ExecutiveAssessmentPreview() {
         <div className="relative flex items-center justify-between gap-3 border-t border-cyan-300/[0.10] bg-[#061121]/35 px-6 py-5 md:px-8">
           <button
             type="button"
-            onClick={() => (
-              direction(true),
-              step === 0 ? setStarted(false) : setStep((current) => current - 1)
-            )}
+            onClick={() => step===0 ? setStarted(false) : moveStep(true,()=>{
+              direction(true);
+              setStep(current=>current-1);
+            })}
             className="inline-flex items-center gap-2 rounded-xl border border-cyan-300/[0.10] bg-[#061121]/62 px-4 py-3 text-sm font-semibold text-slate-300 transition hover:border-slate-700 hover:text-white"
           >
             <ArrowLeft size={17} />
@@ -1376,10 +1376,10 @@ export default function ExecutiveAssessmentPreview() {
             <button
               type="button"
               disabled={!canAdvance()}
-              onClick={() => {
+              onClick={() => moveStep(false,()=>{
                 direction(false);
                 setStep((current) => current + 1);
-              }}
+              })}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 px-5 py-3 text-sm font-bold text-slate-950 shadow-[0_10px_28px_rgba(13,148,136,.18)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Continuar

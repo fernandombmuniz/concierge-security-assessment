@@ -161,18 +161,6 @@
   max-width: 940px;
   margin: 32px auto;
 }
-.cs-meter progress {
-  flex: 1;
-  height: 4px;
-  accent-color: var(--accent);
-  background: var(--line);
-}
-.cs progress::-webkit-progress-bar {
-  background: var(--line);
-}
-.cs progress::-webkit-progress-value {
-  background: var(--accent);
-}
 .cs-form:focus {
   outline: none;
 }
@@ -513,5 +501,267 @@
   .cs-form > div > div.mt-7.flex {
     position: sticky;
     bottom: 0;
+  }
+}
+
+/* V8.1 • navigation */
+.cs {
+  overflow-x: clip;
+  --ease: cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+.cs-track {
+  flex: 1;
+  position: relative;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.cs-track div,
+.cs-track i {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.42s var(--ease);
+  transform-origin: left;
+}
+.cs-track div {
+  background: linear-gradient(90deg, var(--accent), #12b7c8);
+}
+.cs-track i:before,
+.cs-wire:after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px #12b7c821;
+}
+.cs-path {
+  position: relative;
+}
+.cs-links {
+  position: absolute;
+  width: 6vw;
+  height: 50%;
+  right: 100%;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--accent);
+}
+.cs-links path {
+  vector-effect: non-scaling-stroke;
+  opacity: 0.45;
+}
+.cs-path:has(a:is(:hover, :focus-visible)) path:first-child,
+.cs-path:has(> button:is(:hover, :focus-visible)) path:last-child {
+  opacity: 1;
+  stroke-width: 2;
+}
+.cs-split article {
+  position: relative;
+}
+.cs-wire {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  height: 1px;
+  background: var(--accent);
+  width: 4vw;
+  transform-origin: left;
+}
+.cs-wire:after {
+  right: -9px;
+}
+@media (max-width: 800px) {
+  .cs-links {
+    display: none;
+  }
+  .cs-wire {
+    width: 1px;
+    height: 24px;
+    bottom: 100%;
+    top: auto;
+    right: 50%;
+    transform-origin: top;
+  }
+  .cs-wire:after {
+    top: 100%;
+    right: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cs-hero h1,
+  .cs-hero h1 em,
+  .cs-hero p,
+  .cs-path > :is(a, button),
+  .cs-result > h1 {
+    animation: cs-rise 0.46s var(--ease) backwards;
+  }
+  .cs-hero h1 em {
+    display: inline-block;
+    animation-delay: 75ms;
+  }
+  .cs-hero p {
+    animation-delay: 110ms;
+  }
+  .cs-links {
+    transform-origin: left;
+    animation: cs-grow 0.55s var(--ease) backwards;
+  }
+  .cs-path > a {
+    animation-delay: 90ms;
+  }
+  .cs-path > a + button {
+    animation-delay: 145ms;
+  }
+  .cs-path > :is(a, button) > svg,
+  .cs-form button {
+    transition: transform 0.16s var(--ease);
+  }
+  .cs-path > :is(a, button):is(:hover, :focus-visible) > svg {
+    transform: translateX(5px);
+  }
+  .cs-form button:active {
+    transform: scale(0.986);
+  }
+  .cs-form button[aria-pressed="true"] span.rounded-full > span {
+    animation: cs-pop 0.16s var(--ease);
+  }
+  .cs-form.cs-in {
+    animation-duration: 0.36s;
+    animation-timing-function: var(--ease);
+  }
+  .cs-form fieldset button {
+    animation: cs-rise 0.26s var(--ease) 45ms backwards;
+  }
+  .cs-form fieldset button:nth-child(n + 3) {
+    animation-delay: 78ms;
+  }
+  .cs-form fieldset button:nth-child(n + 5) {
+    animation-delay: 110ms;
+  }
+  html[data-cs-moving] .cs-form {
+    view-transition-name: cs-question;
+    animation: none;
+  }
+  html[data-cs-moving]::view-transition-old(root) {
+    display: none;
+  }
+  html[data-cs-moving]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  html[data-cs-moving]::view-transition-group(cs-question) {
+    animation: none;
+  }
+  html[data-cs-moving]::view-transition-old(cs-question),
+  html[data-cs-moving]::view-transition-new(cs-question) {
+    height: 100%;
+    object-fit: contain;
+    object-position: top;
+    mix-blend-mode: normal;
+  }
+  html[data-cs-moving]::view-transition-old(cs-question) {
+    animation: cs-leave 0.2s ease-in both;
+    --exit: -38px;
+  }
+  html[data-cs-moving]::view-transition-new(cs-question) {
+    animation: cs-in 0.32s cubic-bezier(0.2, 0.75, 0.2, 1) 45ms both;
+    --move: 54px;
+  }
+  html[data-cs-moving="back"]::view-transition-old(cs-question) {
+    --exit: 38px;
+  }
+  html[data-cs-moving="back"]::view-transition-new(cs-question) {
+    --move: -54px;
+  }
+  .cs-result .cs-ring path,
+  .cs-result .cs-ring [data-control] {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: cs-pop 0.38s var(--ease) backwards;
+  }
+  .cs-result .cs-ring path {
+    transform-box: view-box;
+    animation-name: cs-arc;
+  }
+  .cs-result .cs-ring > div b {
+    display: inline-block;
+    animation: cs-rise 0.4s var(--ease) 0.37s backwards;
+  }
+  .cs-split article.cs-in {
+    animation-duration: 0.32s;
+    --move: 18px;
+  }
+  .cs-split article[data-initial="true"] {
+    animation-delay: 0.55s;
+    animation-fill-mode: backwards;
+  }
+  .cs-wire {
+    animation: cs-grow 0.32s var(--ease) backwards;
+  }
+  .cs-split article[data-initial="true"] .cs-wire {
+    animation-delay: 0.55s;
+  }
+}
+@keyframes cs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes cs-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.1);
+  }
+}
+@keyframes cs-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes cs-arc {
+  from {
+    opacity: 0;
+    transform: rotate(-16deg) scale(0.93);
+  }
+}
+@keyframes cs-leave {
+  to {
+    opacity: 0;
+    transform: translateX(var(--exit));
+  }
+}
+/* A native snapshot already includes the answers. Avoid a second entrance on release. */
+.cs-form[data-entered],
+.cs-form[data-entered] fieldset button {
+  animation: none;
+}
+@media (min-width: 801px) {
+  .cs-wire {
+    width: calc(50% + 4vw - 107px);
+    pointer-events: none;
+  }
+  .cs-wire:before {
+    content: "";
+    position: absolute;
+    left: -3px;
+    top: -3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+}
+@media (min-width: 1100px) {
+  .cs-four + article .cs-wire {
+    width: calc(50% + 4vw - 128px);
+    top: calc(50% - 13px);
   }
 }

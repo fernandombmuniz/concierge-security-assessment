@@ -76,6 +76,7 @@ export function Orbit({
               style={{ cursor: print ? "default" : "pointer" }}
             >
               <path
+                style={print ? undefined : { animationDelay: i * 55 + "ms" }}
                 d={"M" + point(start) + " A96 96 0 0 1 " + point(end)}
                 fill="none"
                 stroke={current === g ? "#0090a0" : "#90a9bf"}
@@ -88,6 +89,7 @@ export function Orbit({
                   <circle
                     key={c.id}
                     data-control={c.id}
+                    style={print ? undefined : { animationDelay: 230 + 55 * i + 32 * j + "ms" }}
                     className={c.state}
                     cx={x}
                     cy={y}
@@ -159,7 +161,8 @@ export function Orbit({
           <div className="cs-dims">{dims}</div>
           {legend}
         </div>
-        <article aria-live="polite" key={current} className="cs-in">
+        <article aria-live="polite" key={current} className="cs-in" data-initial={!choice}>
+          <span className="cs-wire" aria-hidden="true" />
           <small>Em foco · {name(current)}</small>
           <h2>{item.title}</h2>
           {list.map((c) => (

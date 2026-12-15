@@ -1,6 +1,30 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { Moon, Sun, ArrowRight } from "lucide-react";
 import "./stage.css";
+import { flushSync } from "react-dom";
+
+// Only the question travels. Consent, saving and submission keep their own handlers.
+export function moveStep(back: boolean, update: () => void) {
+  const root = document.documentElement;
+  if (
+    !document.startViewTransition ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    window.scrollY > 12
+  ) {
+    update();
+    return;
+  }
+  if (root.dataset["csMoving"]) return;
+  root.dataset["csMoving"] = back ? "back" : "next";
+  const clear = () => {
+    delete root.dataset["csMoving"];
+  };
+  const transition = document.startViewTransition(() => {
+    flushSync(update);
+    document.querySelector(".cs-form")?.setAttribute("data-entered", "true");
+  });
+  transition.finished.then(clear, clear);
+}
 export function Stage({
   children,
   position,
@@ -48,7 +72,17 @@ export function Stage({
       </header>
       {position && total ? (
         <div className="cs-meter">
-          <progress value={position} max={total} aria-label="Progresso" />
+          <div
+            className="cs-track"
+            role="progressbar"
+            aria-label="Progresso"
+            aria-valuenow={position}
+            aria-valuemin={0}
+            aria-valuemax={total}
+          >
+            <div style={{ transform: "scaleX(" + position / total + ")" }} />
+            <i style={{ transform: "translateX(" + (100 * position) / total + "%)" }} />
+          </div>
           <small>
             {String(position).padStart(2, "0")} / {String(total).padStart(2, "0")}
           </small>
@@ -59,7 +93,7 @@ export function Stage({
         ref={content}
         tabIndex={-1}
         className={position ? "cs-form cs-in" : ""}
-        style={{ "--move": back ? "-13px" : "13px" } as React.CSSProperties}
+        style={{ "--move": back ? "-42px" : "42px" } as React.CSSProperties}
       >
         {children}
       </div>
@@ -77,7 +111,7 @@ export function Intro({
 }) {
   return (
     <Stage label="Segurança digital">
-      <div className="cs-hero">
+      <div key={mode || "home"} className="cs-hero">
         <div>
           <small>Diagnóstico de segurança</small>
           <h1>
@@ -101,6 +135,17 @@ export function Intro({
           </p>
         </div>
         <div className="cs-path">
+          {!mode && (
+            <svg
+              className="cs-links"
+              aria-hidden="true"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+            >
+              <path d="M1 50 H28 C56 50 51 0 100 0" />
+              <path d="M1 50 H28 C56 50 51 100 100 100" />
+            </svg>
+          )}
           {mode ? (
             <>
               <button onClick={choose}>← Escolher outro diagnóstico</button>

@@ -1,4 +1,4 @@
-import { Stage } from '../components/Stage';
+import { Stage, moveStep } from '../components/Stage';
 import { EDGE_OPTIONS, edgeEquipment, toggleEdge } from '../../supabase/functions/_shared/diagnostic-story.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -812,7 +812,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
           <button
             className="flex items-center gap-2 rounded-xl px-4 py-3 text-slate-300 transition hover:bg-slate-800/60 disabled:cursor-not-allowed disabled:opacity-30"
             disabled={isSubmitting}
-            onClick={step===0&&panel===0?()=>window.location.assign('/'):goBack}
+            onClick={step===0&&panel===0?()=>window.location.assign('/'):()=>moveStep(true,goBack)}
           >
             <ArrowLeft size={18} />Voltar
           </button>
@@ -830,7 +830,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
             <button
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 px-5 py-3 font-bold text-slate-950 shadow-[0_12px_30px_rgba(13,148,136,.18)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
               disabled={isSubmitting || !canAdvancePanel}
-              onClick={goForward}
+              onClick={()=>moveStep(false,goForward)}
             >
               Continuar<ArrowRight size={18} />
             </button>
