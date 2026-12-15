@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   reportNarrative,
   type AssessmentReportModel,
@@ -15,9 +15,13 @@ function point(a: number) {
 export function Orbit({
   model: m,
   print = false,
+  chapter = "overview",
+  renderDetail,
 }: {
   model: AssessmentReportModel;
   print?: boolean;
+  chapter?: string;
+  renderDetail?: (control: ReportControl) => ReactNode;
 }) {
   const [choice, set] = useState("");
   const all = m.controls,
@@ -148,33 +152,52 @@ export function Orbit({
       </div>
     );
   return (
-    <section className="cs-result">
+    <section className={`cs-result ${renderDetail ? "cs-result-detail" : ""}`}>
       <small>{m.company} · Resultado</small>
-      <h1>{headline}</h1>
-      <p>
-        {all.length} controles considerados · {unknown} a confirmar. “Informado” indica o que foi
-        declarado pela empresa.
-      </p>
+      <h1>
+        {renderDetail
+          ? chapter === "impact"
+            ? "Impacto na operação"
+            : "Prioridades para a conversa"
+          : headline}
+      </h1>
+      {!renderDetail && (
+        <p>
+          {all.length} controles considerados · {unknown} a confirmar. “Informado” indica o que foi
+          declarado pela empresa.
+        </p>
+      )}
       <div className="cs-split">
         <div className={groups.length === 4 ? "cs-four" : ""}>
           {ring}
           <div className="cs-dims">{dims}</div>
           {legend}
         </div>
-        <article aria-live="polite" key={current} className="cs-in" data-initial={!choice}>
+        <article
+          aria-live="polite"
+          key={chapter + current}
+          className="cs-in"
+          data-initial={!choice && !renderDetail}
+        >
           <span className="cs-wire" aria-hidden="true" />
           <small>Em foco · {name(current)}</small>
-          <h2>{item.title}</h2>
-          {list.map((c) => (
-            <p key={c.id}>
-              <strong>{labels[states.indexOf(c.state)]}</strong> · {c.informed}
-            </p>
-          ))}
-          {item.state !== "not-applicable" && (
+          {renderDetail ? (
+            renderDetail(item)
+          ) : (
             <>
-              <hr />
-              <small>{item.state === "confirmed" ? "O que preservar" : "Próximo passo"}</small>
-              <p>{item.action}</p>
+              <h2>{item.title}</h2>
+              {list.map((c) => (
+                <p key={c.id}>
+                  <strong>{labels[states.indexOf(c.state)]}</strong> · {c.informed}
+                </p>
+              ))}
+              {item.state !== "not-applicable" && (
+                <>
+                  <hr />
+                  <small>{item.state === "confirmed" ? "O que preservar" : "Próximo passo"}</small>
+                  <p>{item.action}</p>
+                </>
+              )}
             </>
           )}
         </article>

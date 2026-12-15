@@ -57,11 +57,27 @@ export default function AssessmentLuminaReport({model:m,chapter,all=false}:{mode
  const title=allUnknown?'Conhecer a proteção para decidir com clareza':healthy?'Uma estrutura favorável: o que vale preservar':reading.openingTitle;
  const summary=allUnknown?'As respostas mostram que ainda falta visibilidade sobre as proteções da empresa. A primeira contribuição da conversa é esclarecer o que existe, quem acompanha e quais informações são necessárias para decidir.':healthy?'Os controles informados já oferecem uma base para a segurança. O próximo passo é compreender como essa proteção cobre a operação e se mantém consistente quando o ambiente muda.':reading.summary;
  const show=(c:ReportChapter)=>all||chapter===c;
- return <div className={`assessment-lumina al-editorial al-v7 ${m.mode==='executive'?'al-executive-editorial':'al-full-editorial'}`} data-lumina-assessment="true">
- {!all&&chapter==='overview'&&<Orbit model={m}/>}
+ return <div className={`assessment-lumina al-editorial al-v7 ${m.mode==='executive'?'al-executive-editorial':'al-full-editorial'}`} data-lumina-assessment="true" data-reading={all ? undefined : chapter}>
+ {!all&&['overview','impact','findings'].includes(chapter)&&(
+   <Orbit model={m} chapter={chapter} {...(chapter==='overview'?{}:{renderDetail:(control:ReportControl)=>{
+     const editorial=diagnosticEditorial(control.id,control.state,control.informed);
+     return <>
+       <h2>{editorial.question}</h2>
+       <p><strong>{stateLabels[control.state]}</strong> · {control.informed}</p>
+       <p>{editorial.meaning}</p>
+       <hr/>
+       <small>{chapter==='impact'?'O que esclarecer':'Como a Concierge contribui'}</small>
+       <p>{chapter==='impact'?editorial.gain:editorial.help}</p>
+       {chapter==='findings'&&<details className="cs-evidence">
+         <summary>Ver referência e próximo passo</summary>
+         <p>{control.action}</p>
+         <Source label={editorial.reference} url={editorial.url}/>
+       </details>}
+     </>;
+   }})}/>
+ )}
  {all&&<Page model={m} kicker="01 / SEU CENÁRIO E A DECISÃO" title={title} sub={`${m.company} · ${reading.openingSubtitle}`}><Orbit model={m} print/><article className="al-panel al-v7-synthesis" data-report-block="true"><span className="al-label">A LEITURA DAS SUAS RESPOSTAS</span><p>{summary}</p>{!allUnknown&&!healthy&&<p>{connection?'O aprofundamento começa pela relação entre essas condições e as atividades que sua empresa precisa manter.':reading.context.why}</p>}</article><article className="al-panel" data-report-block="true"><span className="al-label">O QUE JÁ AJUDA</span><p>{reading.favorable.length?`${reading.favorable.map(c=>c.title).join('; ')}. Esses recursos entram na conversa como parte da estrutura a aproveitar.`:'O diagnóstico organiza os pontos ainda desconhecidos para que a conversa com a equipe tenha uma direção clara.'}</p></article><div className="al-method-note" data-report-block="true">{m.facts.filter(f=>!['Controles lidos','Formato','Frentes'].includes(f.label)).map(f=>`${f.label}: ${f.value}`).join(' · ')}. Prioridades ligadas à preocupação informada: {m.concern}.</div></Page>}
- {show('findings')&&selected.map((c,i)=><Priority key={c.id} control={c} index={i} model={m}/>)}
- {!all&&chapter==='impact'&&<Page model={m} kicker="CONVERSA / IMPACTO E PRIORIDADES" title="O que estas condições significam para a operação" sub={m.impact}>{selected.map(c=><article className="al-panel" key={c.id}><h3>{diagnosticEditorial(c.id,c.state,c.informed).question}</h3><p>{diagnosticEditorial(c.id,c.state,c.informed).gain}</p></article>)}</Page>}
+ {all&&selected.map((c,i)=><Priority key={c.id} control={c} index={i} model={m}/>)}
  {m.mode==='full'&&show('details')&&<OperatingContext model={m}/>}
  {(show('actions')||(!all&&m.mode==='executive'&&chapter==='details'))&&<Closing model={m} number={m.mode==='full'?6:5}/>}
  </div>;

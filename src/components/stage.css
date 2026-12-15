@@ -765,3 +765,42 @@
     top: calc(50% - 13px);
   }
 }
+
+/* Continuous on-screen reading. The PDF uses its own page layout. */
+.cs .cs-result-detail .cs-ring {
+  max-width: 224px;
+  transition:
+    width 0.32s var(--ease),
+    max-width 0.32s var(--ease);
+}
+.cs .cs-result-detail .cs-wire {
+  width: 4vw;
+}
+.cs-evidence {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.cs-evidence summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 700;
+}
+.cs [data-reading] .al-page {
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  padding: 24px 0;
+  box-shadow: none;
+}
+.cs [data-reading] :is(.al-top, .al-footer) {
+  display: none;
+}
+@media (max-width: 800px) {
+  .cs .cs-result-detail .cs-ring {
+    max-width: 164px;
+  }
+  .cs .cs-result-detail .cs-wire {
+    width: 1px;
+  }
+}
