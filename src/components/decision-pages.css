@@ -1,0 +1,57 @@
+.assessment-lumina.d11{--al-bg:#fff;--al-line:#cedde8;--al-text:#092c51;--al-muted:#344f6a;--ink:#062c54;--muted:#344f6a;--accent:#006f7c;--line:#c5d9e2;color:#092c51;background:#fff;display:block}
+.d11.assessment-lumina .sheet11.al-page{background:linear-gradient(108deg,#fff,#f0f8fc)!important;color:#092c51;box-shadow:none;display:flex;flex-direction:column;border:0;border-radius:0;gap:0;padding:32px 50px;overflow-wrap:anywhere}
+.d11 .sheet11 :is(div,span,p,section,strong){color:inherit}
+.d11 .sheet11 :is(.al-top,.al-footer){display:flex;justify-content:space-between;align-items:center;gap:16px;color:#345169;font-size:14px;border-color:#c8dbe6;padding-block:8px}
+.d11 .sheet11 .al-top{letter-spacing:.1em}
+.d11 .sheet11 .al-footer{margin-top:auto;border-top:1px solid #c8dbe6}
+.d11 .sheet11 .al-heading{margin:18px 0 20px;padding:0}
+.d11 .sheet11 b{font-size:14px;color:#006777;letter-spacing:.07em}
+.d11 .sheet11 .al-heading h2{font-size:39px;line-height:1.11;margin:6px 0;color:#082b50;letter-spacing:-.042em}
+.d11 .sheet11 h3{font-size:24px;letter-spacing:-.028em;line-height:1.15;color:#082b50;margin:8px 0}
+.d11 .sheet11 .al-body{display:flex;flex-direction:column;gap:14px;padding:0;margin:0 0 18px;font-size:18px;line-height:1.34}
+.d11 .sheet11 p{font-size:18px;line-height:1.4;margin:6px 0;color:#264660}
+.d11 .sheet11 a{color:#006778;text-decoration:underline;font-weight:650}
+.d11 .sheet11 .v11-cta{display:inline-block;border-radius:9px;background:#006778;color:white;padding:14px 22px;margin:18px 0 6px;text-decoration:none}
+.d11 .v11-grid,.d11 .v11-band,.d11 .v11-priority,.d11 .v11-pair{display:grid;grid-template-columns:43% 1fr;gap:35px;align-items:center}
+.d11 .v11-pair{grid-template-columns:1fr 1fr;gap:24px 40px;align-items:start}
+.d11 .v11-band,.d11 .v11-context{background:#e3f2f7;padding:16px 22px;border-left:4px solid #0090a0;font-size:16px}
+.d11 .v11-line,.d11 .v11-priority,.d11 .v11-pair section{padding-top:11px;border-top:1px solid #bed4e0;margin-top:10px}
+.d11 .v11-line span{margin-left:14px;color:#405971}
+.d11 .v11-priority{grid-template-columns:23% 36% 1fr;gap:28px;align-items:start;margin:0;padding-block:16px}
+.d11 .v11-priority p,.d11 .v11-priority strong,.d11 .v11-band p,.d11 .v11-line p{font-size:17px;line-height:1.35}
+.d11 .sheet11 .cs-static{--paper:white;grid-template-columns:39% 1fr;gap:16px}
+.d11 .sheet11 .cs-static .cs-ring b{font-size:40px;letter-spacing:-.055em;color:#003068}
+.d11 .sheet11 .cs-static .cs-dims{grid-template-columns:1fr 1fr;display:grid;gap:9px;font-weight:650}
+.d11 .sheet11 .cs-static .cs-dims span{display:block;font-weight:400}
+.d11 .sheet11 .cs-static .cs-key{display:flex;flex-wrap:wrap;font-size:13px;gap:5px 12px;line-height:1.3}
+.d11 .sheet11 .v11-note{font-size:15px;color:#3c5971;margin-top:14px;line-height:1.4}
+.d11 .sheet11 .v11-table>div{border-bottom:1px solid #c8dce5;display:grid;grid-template-columns:17% 11% 21% 39% 12%;font-size:15px;line-height:1.22;padding:7px 0}
+.d11 .sheet11 .v11-table>div>*{padding-right:15px}
+.d11 .sheet11 .s-attention{color:#905009;font-weight:700}
+.d11 .sheet11 .s-confirmed{color:#00706b;font-weight:700}
+.d11 .sheet11 .s-unknown{color:#536379}
+@media(max-width:800px){
+.d11:not(.al-export) .sheet11.al-page{padding:15px}
+.d11:not(.al-export) :is(.v11-grid,.v11-band,.v11-priority,.v11-pair,.v11-table>div,.cs-static){display:flex;flex-direction:column;align-items:stretch;gap:12px}
+.d11:not(.al-export) .al-heading h2{font-size:26px}
+.d11:not(.al-export) .v11-table>div:first-child{display:none}
+}
+.d11 .sheet11 .v11-table>div{padding:4px 0;line-height:1.16;grid-template-columns:16% 10% 21% 43% 10%}
+.d11 .sheet11 .v11-table>div>*{font-size:15px;line-height:1.16;padding-right:10px}
+.d11 .sheet11 .v11-table a{font-size:14px}
+.d11 .sheet11:has(.v11-table) .al-heading{margin-block:8px}
+.d11 .sheet11:has(.v11-table) .v11-context{padding:9px 12px}
+.d11 .sheet11:has(.v11-table) .al-body{gap:9px}
+.d11 .sheet11:has(.v11-table) .v11-note{margin-top:0}
+
+.d11 .v11-cover-context{font-size:15px;color:#345169;margin-bottom:3px}
+.d11 .v12-class{display:block;color:#536379;font-size:12px;margin-top:5px}
+.d11 .v12-financial{border-left:4px solid #0090a0;background:#e3f2f7;padding:10px 14px}
+.d11 .v12-financial strong{display:block;font-size:21px;color:#082b50}
+.d11 .v12-financial p{font-size:13px;line-height:1.24;margin:3px 0}
+.d11 .sheet11:has(.v12-financial) .v11-pair{gap:12px 26px}
+.d11 .sheet11:has(.v12-financial) .v11-pair section{padding-top:6px;margin-top:2px}
+.d11 .sheet11:has(.v12-financial) .v11-pair section p{font-size:15px;line-height:1.25}
+/* Maintain the six-page contract with long evidence rows. */
+.d11.al-export .sheet11:has(.v11-table) .v11-table>div{padding-block:2px}
+.d11.al-export .sheet11:has(.v11-table) .al-body{gap:8px;margin-bottom:12px}

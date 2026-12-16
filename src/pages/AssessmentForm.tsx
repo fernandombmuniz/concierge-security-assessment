@@ -1,6 +1,6 @@
 import { Stage, moveStep } from '../components/Stage';
 import { EDGE_OPTIONS, edgeEquipment, toggleEdge } from '../../supabase/functions/_shared/diagnostic-story.ts';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Children, createContext, useContext, useLayoutEffect, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -49,16 +49,24 @@ const QuestionPair = ({ children }: { children: ReactNode }) => (
   <div className="grid gap-5 md:grid-cols-2">{children}</div>
 );
 
-const Section = ({ eyebrow, title, description, children }: { eyebrow: string; title: string; description?: string; children: ReactNode }) => (
-  <section className="rounded-[22px] border border-cyan-300/[0.09] bg-[#061121]/58 p-5 md:p-6">
+const Part=createContext({index:0,resize:(_n:number)=>{}});
+const Section = ({ eyebrow, title, description, children }: { eyebrow: string; title: string; description?: string; children: ReactNode }) => {
+  const {index,resize}=useContext(Part);
+  const [compact,setCompact]=useState(()=>typeof window!=="undefined"&&matchMedia("(max-width: 760px)").matches);
+  useEffect(()=>{const q=matchMedia("(max-width: 760px)");const sync=()=>setCompact(q.matches);q.addEventListener("change",sync);return()=>q.removeEventListener("change",sync)},[]);
+  const items=Children.toArray(children).filter(c=>typeof c!=="string"||c.trim());
+  const count=compact?Math.max(1,items.length):1;
+  const active=Math.min(index,count-1);
+  useLayoutEffect(()=>resize(count),[count,resize]);
+  return <section className="v-technical rounded-[22px] border border-cyan-300/[0.09] bg-[#061121]/58 p-5 md:p-6">
     <div className="border-b border-cyan-300/[0.08] pb-4">
-      <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-300">{eyebrow}</div>
+      <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-cyan-300">{eyebrow}{count>1?" · "+(active+1)+" / "+count:""}</div>
       <h3 className="mt-1.5 text-xl font-bold text-white">{title}</h3>
       {description && <p className="mt-1.5 text-sm leading-6 text-slate-400">{description}</p>}
     </div>
-    <div className="mt-5 space-y-6">{children}</div>
-  </section>
-);
+    <div key={active} className="mt-5 space-y-6 v-part">{compact?items[active]:children}</div>
+  </section>;
+};
 
 const choiceClass = (selected: boolean) =>
   `w-full rounded-xl border px-4 py-3 text-left text-sm leading-5 transition ${
@@ -95,6 +103,10 @@ export default function AssessmentForm() {
     return saved ? Math.min(4, Math.max(0, parseInt(saved, 10) || 0)) : 0;
   });
   const [a, setA] = useState<AssessmentData>(() => loadDraft());
+  const [part,setPart]=useState(0);
+  const [parts,resize]=useState(1);
+  const active=Math.min(part,parts-1);
+  const lastPart=active===parts-1;
   const [panel, setPanel] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -113,7 +125,7 @@ export default function AssessmentForm() {
 
   const setComputers = (value: number) => {
     const safe = Number.isFinite(value) ? Math.max(0, value) : 0;
-    setA((current) => ({ ...current, endpointCount: safe, devices: safe, users: safe }));
+    setA((current) => ({ ...current, endpointCount: safe, devices: safe }));
   };
 
   const setLinkSpeed = (index: number, value: number) => {
@@ -199,7 +211,7 @@ export default function AssessmentForm() {
     }
 
     try {
-      await completeAssessment({
+      const delivery=await completeAssessment({
         data: {
           assessmentId: session.assessmentId,
           editToken: session.editToken,
@@ -211,7 +223,7 @@ export default function AssessmentForm() {
       if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
 
       const submission = saveSubmission(a);
-      nav(`/resultado?id=${submission.id}&success=true`);
+      nav(`/resultado?id=${submission.id}&success=true${delivery.notified?"":"&mail=pending"}`);
     } catch (error) {
       console.error('Falha ao concluir assessment:', error);
       alert('Não foi possível enviar o diagnóstico neste momento. Suas respostas continuam salvas neste dispositivo.');
@@ -234,7 +246,7 @@ export default function AssessmentForm() {
   const hasEndpointProtection = !['unknown', 'none'].includes(a.endpointLevel);
   const hasBackup = !['unknown', 'none'].includes(a.backupLevel);
 
-  const panelCounts = [3, 2, 1, 1, 3] as const;
+  const panelCounts = [3, 5, hasEndpointProtection?4:3, hasBackup?4:3, 5] as const;
   const panelCount = panelCounts[step];
 
   useEffect(() => {
@@ -243,8 +255,9 @@ export default function AssessmentForm() {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [step, panel]);
+  }, [step, panel,part]);
 
+  useEffect(()=>{if(part>=parts&&part!==100)setPart(parts-1)},[parts,part]);
   const canAdvancePanel =
     step !== 0 ||
     panel === 2 ||
@@ -255,6 +268,8 @@ export default function AssessmentForm() {
   const [back,direction]=useState(false);
   const goBack = () => {direction(true);
     if (isSubmitting) return;
+    if(active>0){setPart(active-1);return}
+    setPart(window.matchMedia("(max-width: 760px)").matches?100:0);
     if (panel > 0) {
       setPanel((current) => current - 1);
     } else if (step > 0) {
@@ -266,7 +281,10 @@ export default function AssessmentForm() {
   };
 
   const goForward = () => {direction(false);
-    if (isSubmitting || !canAdvancePanel) return;
+    if(isSubmitting)return;
+    if(!lastPart){setPart(active+1);return}
+    if (!canAdvancePanel) return;
+    setPart(0);
     if (panel < panelCount - 1) {
       setPanel((current) => current + 1);
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -283,8 +301,8 @@ export default function AssessmentForm() {
     return <main className="min-h-screen bg-[#07101f]" />;
   }
 
-return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step).reduce<number>((a,b)=>a+b,0)+panel+1} total={10} back={back}>      <Card>
-        <div className="mb-6 flex flex-col justify-between gap-4 border-b border-cyan-300/[0.08] pb-5 sm:flex-row sm:items-start">
+return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step).reduce<number>((a,b)=>a+b,0)+panel+1} total={panelCounts.reduce<number>((x,y)=>x+y,0)} back={back}><Part.Provider value={{index:part,resize}}><Card>
+        <div className="v-short mb-6 flex flex-col justify-between gap-4 border-b border-cyan-300/[0.08] pb-5 sm:flex-row sm:items-start">
           <div className="flex gap-3.5">
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-cyan-400/20 bg-cyan-500/10">
               <current.icon size={21} className="text-cyan-300" />
@@ -310,6 +328,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                   <Field label="Seu nome"><input className={input} value={a.contactName} onChange={(e) => set('contactName', e.target.value)} placeholder="Digite seu nome" /></Field>
                 </QuestionPair>
                 <QuestionPair>
+                  <Field label="Telefone"><input type="tel" maxLength={32} autoComplete="tel" className={input} value={a.contactPhone??''} onChange={e=>set('contactPhone',e.target.value)}/></Field>
                   <Field label="Cargo"><input className={input} value={a.contactRole} onChange={(e) => set('contactRole', e.target.value)} placeholder="Ex.: Analista de TI" /></Field>
                   <Field label="E-mail"><input className={input} type="email" value={a.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} placeholder="nome@empresa.com.br" /></Field>
                 </QuestionPair>
@@ -350,7 +369,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
           <div className="space-y-6">
             {panel === 0 && <Section
               eyebrow="Proteção da internet"
-              title="Primeiro, identifique a camada de proteção que existe hoje"
+              title="O que conecta a empresa à internet?"
               description="Identifique os equipamentos e como a proteção é acompanhada no dia a dia."
             >
               <div className="space-y-3" role="group" aria-label="Equipamentos entre internet e rede">
@@ -359,7 +378,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 <ChoiceGrid>{Object.entries(EDGE_OPTIONS).map(([value,label])=><button type="button" role="checkbox" aria-checked={edgeEquipment(a as unknown as Record<string,unknown>).includes(value)} key={value} className={`rounded-xl border px-4 py-3 text-left text-sm ${edgeEquipment(a as unknown as Record<string,unknown>).includes(value)?'border-cyan-400 bg-cyan-400/10 text-white':'border-slate-700 text-slate-300'}`} onClick={()=>setEdge(value)}>{label}</button>)}</ChoiceGrid>
                 {a.edgeEquipment?.includes('other')&&<Field label="Qual outro equipamento? (opcional)"><input className={input} maxLength={160} value={a.edgeOther||''} onChange={e=>set('edgeOther',e.target.value)} /></Field>}
               </div>
-              {edgeEquipment(a as unknown as Record<string,unknown>).includes('firewall')&&<Field label="Qual tipo de firewall é utilizado?">
+</Section>}{panel===1&&<Section eyebrow="Proteção da rede" title="O que controla o tráfego?">              {edgeEquipment(a as unknown as Record<string,unknown>).includes('firewall')&&<Field label="Qual tipo de firewall é utilizado?">
                 <ChoiceGrid>{([['utm','Firewall open source, como pfSense ou OPNsense'],['ngfw','Firewall corporativo, como Fortinet, SonicWall ou Sophos'],['managed_ngfw','Firewall com gestão especializada'],['unknown','Não sei informar']] as Array<[AssessmentData['firewallLevel'],string]>).map(([value,label])=><Choice key={value} selected={a.firewallLevel===value} onClick={()=>setFirewallLevel(value)}>{label}</Choice>)}</ChoiceGrid>
               </Field>}
               <Field label="Há prevenção de ameaças ativa na proteção da rede?" help="Por exemplo, inspeção ou bloqueio de ameaças além das regras de conexão."><ChoiceGrid>{([['yes','Sim'],['partial','Em parte'],['no','Não'],['unknown','Não sei informar']] as const).map(([value,label])=><Choice key={value} selected={a.firewallThreatPrevention===value} onClick={()=>set('firewallThreatPrevention',value)}>{label}</Choice>)}</ChoiceGrid></Field>
@@ -368,6 +387,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 <input className={input} value={a.firewallModel} onChange={(e) => set('firewallModel', e.target.value)} placeholder="Opcional" />
               </Field>
 
+</Section>}{panel===2&&<Section eyebrow="Operação da rede" title="Quem acompanha a proteção da internet?">
               <Field label="Quem administra essa proteção?">
                 <ChoiceGrid>
                   {([
@@ -399,7 +419,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
               </Field>
             </Section>}
 
-            {panel === 1 && <Section eyebrow="Conectividade" title="Dados que ajudam no pré-dimensionamento" description="Aqui entram apenas informações que realmente ajudam a dimensionar e entender a exposição da rede.">
+            {panel === 3 && <Section eyebrow="Conectividade" title="Como a empresa se conecta à internet?" description="Aqui entram apenas informações que realmente ajudam a dimensionar e entender a exposição da rede.">
               <QuestionPair>
                 <Field label="Quantos links de internet existem?">
                   <input className={input} type="number" min="1" max="5" value={a.internetLinkCount} onChange={(e) => setLinkCount(Number(e.target.value))} />
@@ -421,6 +441,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 </Field>
               )}
 
+</Section>}{panel===4&&<Section eyebrow="Acessos e rede" title="Como as pessoas acessam a rede?">
               <Field label="Há pessoas acessando sistemas da empresa de fora da rede?">
                 <ChoiceGrid cols={3}>
                   {([
@@ -464,9 +485,9 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
 
         {step === 2 && (
           <div className="space-y-6">
-            <Section
+            {panel===0&&<Section
               eyebrow="Proteção dos computadores"
-              title="O que existe e o que acontece quando aparece um alerta"
+              title="Como os computadores são protegidos?"
               description={`${a.endpointCount || a.devices || 'Quantidade não informada'} computadores/notebooks foram informados no início. Não vamos perguntar isso novamente.`}
             >
               <Field label="Qual cenário mais se aproxima da proteção atual dos computadores?" help="Queremos entender o tipo de proteção, sem exigir que você saiba a licença exata.">
@@ -484,8 +505,8 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 </ChoiceGrid>
               </Field>
 
-              {hasEndpointProtection && (
-                <>
+</Section>}{panel===1&&hasEndpointProtection&&<Section eyebrow="Operação" title="Quem trata os alertas dos computadores?">
+
                   <Field label="Qual solução é utilizada, se souber?" help="Ex.: Microsoft Defender, Kaspersky, Bitdefender, Trend Micro, Sophos ou outra solução.">
                     <input className={input} value={a.endpointProduct || ''} onChange={(e) => set('endpointProduct', e.target.value)} placeholder="Digite o nome da solução" />
                   </Field>
@@ -516,11 +537,11 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                       ))}
                     </ChoiceGrid>
                   </Field>
-                </>
-              )}
-            </Section>
 
-            <Section eyebrow="Visibilidade e exposição" title="A empresa sabe o que precisa proteger e o que precisa corrigir?" description="Inventário e vulnerabilidades ajudam a mostrar se a equipe enxerga o ambiente além dos alertas do antivírus ou EDR.">
+
+            </Section>}
+
+            {panel===(hasEndpointProtection?2:1)&&<Section eyebrow="Visibilidade e exposição" title="A empresa sabe o que precisa proteger e o que precisa corrigir?" description="Inventário e vulnerabilidades ajudam a mostrar se a equipe enxerga o ambiente além dos alertas do antivírus ou EDR.">
               <Field label="O inventário de computadores e servidores está atualizado?">
                 <ChoiceGrid>
                   {([
@@ -535,7 +556,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 </ChoiceGrid>
               </Field>
 
-              <Field label="Existe uma rotina para identificar vulnerabilidades e correções pendentes?">
+</Section>}{panel===(hasEndpointProtection?3:2)&&<Section eyebrow="Infraestrutura" title="Como a empresa acompanha as correções?">              <Field label="Existe uma rotina para identificar vulnerabilidades e correções pendentes?">
                 <ChoiceGrid>
                   {([
                     ['continuous', 'Sim, continuamente'],
@@ -553,12 +574,12 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
               <Field label="Quantos servidores próprios ou virtuais a empresa administra?" help="Digite a quantidade real. Se não houver, informe 0.">
                 <input className={`${input} max-w-md`} type="number" min="0" value={a.servers || ''} onChange={(e) => set('servers', Number(e.target.value))} placeholder="Ex.: 4" />
               </Field>
-            </Section>
+            </Section>}
           </div>
         )}
 
-        {step === 3 && (
-          <Section eyebrow="Continuidade" title="Se algo der errado, quão preparada está a recuperação?" description="Backup só ganha maturidade quando há responsabilidade, separação e recuperação validada.">
+        {step === 3 && (<>
+          {panel===0&&<Section eyebrow="Continuidade" title="Se algo der errado, quão preparada está a recuperação?" description="Backup só ganha maturidade quando há responsabilidade, separação e recuperação validada.">
             <Field label="Onde ficam os dados mais importantes da empresa?">
               <select className={select} value={a.dataLocation} onChange={(e) => set('dataLocation', e.target.value as AssessmentData['dataLocation'])}>
                 <option value="unknown">Não sei informar</option>
@@ -586,7 +607,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
               </ChoiceGrid>
             </Field>
 
-            <Field label="Volume aproximado que precisa ser protegido">
+</Section>}{panel===1&&<Section eyebrow="Continuidade" title="O que precisa voltar primeiro?">            <Field label="Volume aproximado que precisa ser protegido">
               <ChoiceGrid cols={3}>
                 {([
                   [0, 'Não sei informar'],
@@ -616,8 +637,9 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
               </ChoiceGrid>
             </Field>
 
-            {hasBackup && (
-              <>
+</Section>}{panel===2&&hasBackup&&<Section eyebrow="Recuperação" title="Como as cópias são verificadas?">
+
+
                 <Field label="Quem é responsável por garantir que o backup funcione?">
                   <ChoiceGrid>
                     {([
@@ -632,7 +654,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                   </ChoiceGrid>
                 </Field>
 
-                <QuestionPair>
+                
                   <Field label="Existe uma cópia de backup separada do ambiente principal?" help="Queremos saber se uma falha, ataque ou problema no ambiente principal também poderia atingir a cópia.">
                     <ChoiceGrid>
                       {([
@@ -646,7 +668,11 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                       ))}
                     </ChoiceGrid>
                   </Field>
-                  <Field label="A empresa já testou recuperar arquivos ou sistemas a partir do backup?">
+                  
+
+
+</Section>}{panel===(hasBackup?3:2)&&<Section eyebrow="Impacto" title="Uma parada afetaria quem?">
+            {hasBackup&&<Field label="A empresa já testou recuperar arquivos ou sistemas a partir do backup?">
                     <ChoiceGrid>
                       {([
                         ['regular', 'Sim, periodicamente'],
@@ -657,12 +683,8 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                         <Choice key={value} selected={a.restoreTests === value} onClick={() => set('restoreTests', value)}>{label}</Choice>
                       ))}
                     </ChoiceGrid>
-                  </Field>
-                </QuestionPair>
-              </>
-            )}
-
-            <Field label="Se os sistemas principais parassem hoje, qual seria o impacto?">
+                  </Field>}
+<Field label="Se os sistemas principais parassem hoje, qual seria o impacto?">
               <ChoiceGrid>
                 {([
                   ['low', 'A empresa continuaria quase normalmente'],
@@ -675,7 +697,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 ))}
               </ChoiceGrid>
             </Field>
-          </Section>
+          </Section>}</>
         )}
 
         {step === 4 && (
@@ -706,6 +728,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 </ChoiceGrid>
               </Field>
 
+</Section>}{panel===1&&<Section eyebrow="Governança" title="O que acontece quando os acessos mudam?">
               <Field label="Quando alguém sai da empresa, os acessos costumam ser removidos?">
                 <ChoiceGrid cols={3}>
                   {([
@@ -733,7 +756,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
               </Field>
             </Section>}
 
-            {panel === 1 && <Section eyebrow="Capacidade de resposta" title="Quem age quando o problema acontece?" description="Essas respostas evitam que um ambiente pareça maduro apenas porque possui boas ferramentas.">
+            {panel === 2 && <Section eyebrow="Capacidade de resposta" title="Quem age quando o problema acontece?" description="Essas respostas evitam que um ambiente pareça maduro apenas porque possui boas ferramentas.">
               <Field label="Se acontecer um incidente hoje, a empresa sabe quem coordena a resposta?">
                 <ChoiceGrid>
                   {([
@@ -762,7 +785,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
               </Field>
             </Section>}
 
-            {panel === 2 && <Section eyebrow="Novos riscos" title="IA, dados e histórico do ambiente">
+            {panel === 3 && <Section eyebrow="Novos riscos" title="IA, dados e histórico do ambiente">
               <Field label="Como a empresa orienta o uso de ferramentas de IA generativa, como ChatGPT, Copilot ou Gemini?">
                 <ChoiceGrid>
                   {([
@@ -789,6 +812,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 </ChoiceGrid>
               </Field>
 
+</Section>}{panel===4&&<Section eyebrow="Experiência da empresa" title="O que mais preocupa sua equipe?">
               <Field label="A empresa já passou por vírus, invasão, perda de dados ou uma parada importante?">
                 <ChoiceGrid cols={3}>
                   {([
@@ -808,16 +832,16 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
           </div>
         )}
 
-        <div className="mt-7 flex items-center justify-between border-t border-cyan-300/[0.08] pt-5">
+        <div className="v12-form-nav mt-7 flex items-center justify-between border-t border-cyan-300/[0.08] pt-5">
           <button
             className="flex items-center gap-2 rounded-xl px-4 py-3 text-slate-300 transition hover:bg-slate-800/60 disabled:cursor-not-allowed disabled:opacity-30"
             disabled={isSubmitting}
-            onClick={step===0&&panel===0?()=>window.location.assign('/'):()=>moveStep(true,goBack)}
+            data-back onClick={step===0&&panel===0&&active===0?()=>window.location.assign('/'):()=>moveStep(true,goBack)}
           >
             <ArrowLeft size={18} />Voltar
           </button>
 
-          {step === steps.length - 1 && panel === panelCount - 1 ? (
+          {step === steps.length - 1 && panel === panelCount - 1 && lastPart ? (
             <button
               className="flex min-w-[200px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 px-5 py-3 font-bold text-slate-950 shadow-[0_12px_30px_rgba(13,148,136,.18)] transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
               onClick={submit}
@@ -829,16 +853,16 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
           ) : (
             <button
               className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 px-5 py-3 font-bold text-slate-950 shadow-[0_12px_30px_rgba(13,148,136,.18)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={isSubmitting || !canAdvancePanel}
-              onClick={()=>moveStep(false,goForward)}
+              disabled={isSubmitting || (lastPart&&!canAdvancePanel) || (step===0&&active===0&&panel===0&&(!a.companyName.trim()||!a.contactName.trim())) || (step===0&&active===0&&panel===1&&!canAdvancePanel)}
+              data-forward onClick={()=>moveStep(false,goForward)}
             >
               Continuar<ArrowRight size={18} />
             </button>
           )}
         </div>
-      </Card>
+      </Card></Part.Provider>
 
-      <div className="mt-5 flex gap-2 text-sm text-slate-500">
+      <div className="mt-5 flex gap-2 text-sm text-slate-500 v-disclosure">
         <Info className="mt-0.5 shrink-0" size={17} />
         <span>O resultado é um diagnóstico inicial baseado nas informações fornecidas. Quando algo não puder ser confirmado, será tratado como ponto a validar.</span>
       </div>

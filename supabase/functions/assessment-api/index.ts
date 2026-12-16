@@ -1,5 +1,7 @@
 // @ts-nocheck
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { buildExperienceHandoff } from "../_shared/experience-handoff.ts";
+import { resolveNotificationRecipient, notificationIdempotencyKey } from "../_shared/notification-recipient.ts";
 import { buildInternalNotificationEmail } from "./internal-email.ts";
 import { calculateExecutiveResult, EXECUTIVE_METHODOLOGY, isExecutiveAnswers } from "../_shared/executive-model.ts";
 
@@ -404,6 +406,10 @@ function validateSavePayload(
 function validateCompletePayload(
   payload: CompletePayload,
 ): string | null {
+  // Only the authenticated completed branch may retry without a body.
+  if(payload.answers===undefined && payload.result===undefined){
+    return isUuid(payload.assessmentId)&&isSafeToken(payload.publicToken,512)?null:"Sessão inválida.";
+  }
   const saveError =
     validateSavePayload({
       action:
@@ -1986,7 +1992,7 @@ function internalReportSigningSecret():string|null {
 }
 
 async function createInternalReportToken(
-  assessmentId: string,
+  assessmentId: string, issuedAt=Date.now(),
 ): Promise<string | null> {
   const secret = internalReportSigningSecret();
 
@@ -2016,7 +2022,7 @@ async function createInternalReportToken(
 
   const expiresAt =
     Math.floor(
-      Date.now() / 1000,
+      issuedAt / 1000,
     ) +
     Math.round(
       ttlDays *
@@ -2371,7 +2377,7 @@ async function getInternalBriefing(payload: InternalReportPayload) {
   const calculated=getCalculatedResult(response);
   const executive=answers.executiveAssessment===true || assessment.source_ref==="executive" || String(assessment.methodology_version||"").endsWith("-executive");
   const email=buildInternalNotificationEmail({assessment,answers,calculated,manager:manager || {name:"Responsável Concierge",email:""},executive,reportUrl:buildInternalReportUrl(payload.token,executive ? "executive" : "standard")});
-  return jsonResponse({success:true,subject:email.subject,html:email.html,companyName:assessment.company_name,methodologyVersion:assessment.methodology_version,expiresAt:new Date(verified.exp*1000).toISOString()});
+  return jsonResponse({success:true,subject:email.subject,html:email.html,handoff:buildExperienceHandoff(answers,executive?"executive":"full"),companyName:assessment.company_name,methodologyVersion:assessment.methodology_version,expiresAt:new Date(verified.exp*1000).toISOString()});
 }
 
 /* =========================================================
@@ -2393,7 +2399,17 @@ async function notificationRecipient(){
   return {...concurrent,...SINGLE_NOTIFICATION_RECIPIENT};
 }
 
-async function sendAssessmentNotification(
+async function sendAssessmentNotification(assessmentId:string) {
+  try {
+    const outcome=await sendOnce(assessmentId);
+    if(!outcome.sent) console.error("assessment-mail-v12",{assessmentId,reason:outcome.reason});
+    return outcome;
+  } catch(err) {
+    console.error("assessment-mail-v12",{assessmentId,reason:"prepare_failed",error:err instanceof Error ? err.name : "unknown"});
+    return {sent:false,reason:"prepare_failed"};
+  }
+}
+async function sendOnce(
   assessmentId: string,
 ) {
   const resendApiKey =
@@ -2409,9 +2425,8 @@ async function sendAssessmentNotification(
     };
   }
 
-  // Destinatário único: nenhum override antigo pode encaminhar a terceiros.
-  const testEmailOverride = null;
-
+  // O endereço de teste vem exclusivamente da variável privada do servidor.
+  const configuredOverride = Deno.env.get("TEST_EMAIL_OVERRIDE");
   const resendFrom =
     Deno.env.get(
       "RESEND_FROM",
@@ -2482,12 +2497,7 @@ async function sendAssessmentNotification(
     )
     .maybeSingle();
 
-  if (responseError) {
-    console.error(
-      "Erro ao carregar respostas:",
-      responseError,
-    );
-  }
+  if(responseError||!responseData?.answers)return {sent:false,reason:"answers_unavailable"};
 
   const answers =
     getObject(
@@ -2539,14 +2549,7 @@ async function sendAssessmentNotification(
     )
     .maybeSingle();
 
-  if (
-    existingNotificationError
-  ) {
-    console.error(
-      "Erro ao consultar notificação:",
-      existingNotificationError,
-    );
-  }
+  if (existingNotificationError) return {sent:false,reason:"notification_status_unavailable"};
 
   if (
     existingNotification
@@ -2558,9 +2561,9 @@ async function sendAssessmentNotification(
     };
   }
 
-  const actualRecipient =
-    testEmailOverride ||
-    manager.email;
+  const routing=resolveNotificationRecipient(configuredOverride,manager.email);
+  if(!routing.ok)return {sent:false,reason:routing.reason};
+  const {actual:actualRecipient,testRecipient:testEmailOverride}=routing;
 
   let notificationId =
     existingNotification?.id ||
@@ -2586,7 +2589,7 @@ async function sendAssessmentNotification(
           "email",
 
         recipient_email:
-          manager.email,
+          actualRecipient,
 
         status:
           "pending",
@@ -2612,6 +2615,9 @@ async function sendAssessmentNotification(
       notification.id;
   }
 
+  const {error:recipientTrackingError}=await supabaseAdmin.from("assessment_notifications")
+    .update({recipient_email:actualRecipient}).eq("id",notificationId);
+  if(recipientTrackingError)return {sent:false,reason:"recipient_tracking_failed"};
   const nextAttempt =
     (
       existingNotification
@@ -2620,11 +2626,12 @@ async function sendAssessmentNotification(
 
   // O conteúdo é interno. O envio é centralizado no destinatário único nesta fase.
   const isExecutiveAssessment =
-    assessment.source_ref === "executive" ||
+    answers.executiveAssessment===true || assessment.source_ref === "executive" ||
     String(assessment.methodology_version || "").endsWith("-executive") ||
     (getString(calculated, ["methodologyVersion"]) || "").endsWith("-executive");
 
-  const internalReportToken = await createInternalReportToken(assessmentId);
+  try {
+  const internalReportToken = await createInternalReportToken(assessmentId, Date.parse(assessment.completed_at)||Date.now());
   const internalReportUrl = internalReportToken
     ? buildInternalReportUrl(
         internalReportToken,
@@ -2643,14 +2650,15 @@ async function sendAssessmentNotification(
     executive: isExecutiveAssessment,
   });
 
-  try {
     const resendResponse =
       await fetch(
         "https://api.resend.com/emails",
         {
           method: "POST",
+          signal: AbortSignal.timeout(10000),
 
           headers: {
+            "Idempotency-Key": await notificationIdempotencyKey(assessmentId,testEmailOverride),
             Authorization:
               `Bearer ${resendApiKey}`,
 
@@ -2674,11 +2682,13 @@ async function sendAssessmentNotification(
         },
       );
 
-    const resendData =
-      await resendResponse.json();
+    const resendData=await resendResponse.json().catch(()=>({}));
+    if(!resendResponse.ok||!resendData?.id){
+      console.error("assessment-mail-v12",{assessmentId,status:resendResponse.status,code:resendData?.name||"invalid_response",sandbox:resendFrom.includes("@resend.dev")});
+    }
 
     if (
-      !resendResponse.ok
+      !resendResponse.ok || !resendData?.id
     ) {
       await supabaseAdmin
         .from(
@@ -2710,13 +2720,7 @@ async function sendAssessmentNotification(
       };
     }
 
-    await supabaseAdmin
-      .from(
-        "assessment_notifications",
-      )
-      .update({
-        status:
-          "sent",
+    const {error:trackingError}=await supabaseAdmin.from("assessment_notifications").update({status:"sent",
 
         provider_message_id:
           resendData?.id ||
@@ -2737,6 +2741,7 @@ async function sendAssessmentNotification(
         notificationId,
       );
 
+    if(trackingError) console.error("assessment-mail-v12",{assessmentId,reason:"accepted_tracking_failed",providerId:resendData.id});
     return {
       sent: true,
 
@@ -3211,6 +3216,8 @@ async function completeAssessment(
     });
   }
 
+  if(payload.answers===undefined && payload.result===undefined)
+    return jsonResponse({success:false,error:"O diagnóstico ainda não foi concluído."},409);
   if (
     !payload.answers ||
     typeof payload.answers !==

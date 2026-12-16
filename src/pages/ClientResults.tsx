@@ -80,7 +80,7 @@ import {
 } from '../lib/finding-priority';
 
 import {
-  loadInternalAssessmentReport,
+  loadInternalAssessmentReport, retryAssessmentNotification,
 } from '../lib/assessment.functions';
 
 type ResultState = {
@@ -98,10 +98,10 @@ type ResultChapter =
 
 const resultChapters: Array<{ key: ResultChapter; label: string; shortLabel: string }> = [
   { key: 'overview', label: 'Visão geral', shortLabel: 'Visão geral' },
-  { key: 'impact', label: 'Perguntas e impacto', shortLabel: 'Perguntas' },
-  { key: 'findings', label: 'Prioridades explicadas', shortLabel: 'Achados' },
+  { key: 'impact', label: 'Impacto', shortLabel: 'Perguntas' },
+  { key: 'findings', label: 'Prioridades', shortLabel: 'Achados' },
   { key: 'details', label: 'Contexto da operação', shortLabel: 'Contexto' },
-  { key: 'actions', label: 'Converse com a Concierge', shortLabel: 'Conversa' },
+  { key: 'actions', label: 'Próxima conversa', shortLabel: 'Conversa' },
 ];
 
 const answerLabel = (value: unknown) => {
@@ -307,6 +307,8 @@ export default function ClientResults() {
           ),
     );
 
+  const [mailPending,setMailPending]=useState(searchParams.get("mail")==="pending");
+  const [retryBusy,setRetryBusy]=useState(false);
   const reportSession=loadSession();
   const savedReport=urlId?getSubmission(urlId):null;
   const matchesSaved=!!savedReport?.assessmentId && savedReport.assessmentId===reportSession?.assessmentId;
@@ -387,10 +389,7 @@ export default function ClientResults() {
     const nextUrl = `${window.location.pathname}${window.location.search}#${chapter}`;
     window.history.pushState(null, '', nextUrl);
     window.requestAnimationFrame(() => {
-      document.getElementById('result-chapter-top')?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'start',
-      });
+      window.scrollTo({top:0,behavior:"instant"});
     });
   };
 
@@ -1089,33 +1088,15 @@ export default function ClientResults() {
 
   return (
 <Stage label="Resultado completo">      <div
-        className="relative z-10 mx-auto max-w-5xl"
+        className="v-report relative z-10 mx-auto"
         data-assessment-report="true"
       >
         <ClientHeader />
 
-        {showSuccess &&
-          resultState.fromSubmission && (
-            <div className="mb-6 flex items-start gap-3.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5 text-sm text-emerald-300">
-              <CheckCircle2
-                className="mt-0.5 shrink-0 text-emerald-400"
-                size={20}
-              />
+        {showSuccess&&resultState.fromSubmission&&mailPending&&
+          <div className="v-status" role="status">Diagnóstico salvo. O envio à Concierge ainda não foi confirmado. Seu PDF está disponível.
+          {matchesSaved&&reportSession&&!internalReportToken&&<button type="button" disabled={retryBusy} className="ml-3 underline font-semibold" onClick={async()=>{setRetryBusy(true);try{if(await retryAssessmentNotification(reportSession.assessmentId,reportSession.editToken))setMailPending(false);}catch{ /* status stays pending */ }finally{setRetryBusy(false);}}}>{retryBusy?"Verificando envio...":"Tentar envio novamente"}</button>}</div>}
 
-              <div>
-                <b className="block text-base font-semibold text-slate-100">
-                  Diagnóstico concluído
-                </b>
-
-                <p className="mt-1 leading-relaxed text-slate-300">
-                  Organizamos suas respostas
-                  para mostrar o que merece
-                  mais atenção e por onde
-                  começar.
-                </p>
-              </div>
-            </div>
-          )}
 
         {!resultState.fromSubmission &&
           !showSuccess && (
@@ -1139,58 +1120,15 @@ export default function ClientResults() {
             </div>
           )}
 
-        <div id="result-chapter-top" className="scroll-mt-6" data-pdf-ignore="true">
-          <div className="mb-6 rounded-2xl border border-slate-800/90 bg-[#071426]/88 p-2 shadow-[0_18px_50px_rgba(2,6,23,0.22)] backdrop-blur">
-            <div className="hidden grid-cols-5 gap-1 md:grid">
-              {resultChapters.map((chapter, index) => (
-                <button
-                  key={chapter.key}
-                  type="button"
-                  aria-current={activeChapter===chapter.key?"step":undefined}
-                  onClick={() => goToChapter(chapter.key)}
-                  className={`rounded-xl px-3 py-3 text-sm font-semibold transition ${
-                    activeChapter === chapter.key
-                      ? 'border border-cyan-400/25 bg-cyan-500/10 text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,0.08)]'
-                      : 'border border-transparent text-slate-400 hover:bg-slate-900/60 hover:text-slate-200'
-                  }`}
-                >
-                  <span className="block text-[10px] font-bold uppercase tracking-[.16em] text-slate-600">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="mt-0.5 block">{chapter.label}</span>
-                </button>
-              ))}
-            </div>
+        <nav id="result-chapter-top" className="result-index" aria-label="Capítulos do diagnóstico" data-pdf-ignore="true">
+          {resultChapters.map(chapter => (
+            <button key={chapter.key} type="button"
+              aria-current={activeChapter === chapter.key ? 'step' : undefined}
+              onClick={() => goToChapter(chapter.key)}>{chapter.label}</button>
+          ))}
+        </nav>
 
-            <div className="flex items-center justify-between gap-3 px-2 py-2 md:hidden">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-[.16em] text-cyan-400">
-                  {resultChapters.findIndex((chapter) => chapter.key === activeChapter) + 1} de {resultChapters.length}
-                </div>
-                <div className="mt-0.5 text-sm font-bold text-white">
-                  {resultChapters.find((chapter) => chapter.key === activeChapter)?.label}
-                </div>
-              </div>
-
-              <div className="flex gap-1.5">
-                {resultChapters.map((chapter) => (
-                  <button
-                    key={chapter.key}
-                    type="button"
-                    aria-label={`Abrir ${chapter.label}`}
-                  aria-current={activeChapter===chapter.key?"step":undefined}
-                    onClick={() => goToChapter(chapter.key)}
-                    className={`h-2.5 rounded-full transition ${
-                      chapter.key === activeChapter ? 'w-7 bg-cyan-400' : 'w-2.5 bg-slate-700'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="mb-5 flex justify-end" data-pdf-ignore="true">
+        <div className="v-tools mb-5 flex justify-end" data-pdf-ignore="true">
           <InternalBriefingButton token={internalReportToken}/><button type="button" onClick={handleDownloadReport} disabled={isPdfGenerating || contactState.loading} className="inline-flex items-center gap-2 rounded-xl border border-teal-500/25 bg-teal-500/10 px-5 py-3 text-sm font-semibold text-teal-200 disabled:opacity-60">
             {isPdfGenerating ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
             {isPdfGenerating ? 'Gerando PDF...' : 'Baixar relatório completo'}
@@ -1199,7 +1137,7 @@ export default function ClientResults() {
         <AssessmentLuminaReport model={buildFullAssessmentReport(draftData, contactState.contact)} chapter={activeChapter} all={pdfMode} />
 
         {!pdfMode && (
-          <section className="mt-7 rounded-[22px] border border-cyan-300/[0.10] bg-gradient-to-r from-cyan-500/[0.06] via-[#071426]/82 to-teal-500/[0.05] p-5 md:p-6" data-pdf-ignore="true">
+          <section className="result-next v12-next" data-pdf-ignore="true">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="max-w-3xl">
                 <div className="text-[10px] font-bold uppercase tracking-[.18em] text-cyan-300">
@@ -1222,7 +1160,7 @@ export default function ClientResults() {
                   }}
                   className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-500"
                 >
-                  {resultChapters[resultChapters.findIndex((chapter) => chapter.key === activeChapter) + 1]?.label}
+                  {({overview:'Entender o impacto',impact:'Conhecer as prioridades',findings:'Explorar minha operação',details:'Ver próximos passos',actions:'Próxima conversa'} as const)[activeChapter]}
                   <ArrowRight size={17} />
                 </button>
               )}

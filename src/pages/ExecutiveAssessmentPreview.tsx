@@ -4,7 +4,7 @@ import { useReportContact } from "../lib/report-contact";
 import { calculateExecutiveResult, EXECUTIVE_METHODOLOGY } from "../lib/executive-assessment-model";
 import AssessmentLuminaReport from "../components/AssessmentLuminaReport";
 import { buildExecutiveAssessmentReport } from "../lib/assessment-report";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -36,6 +36,8 @@ interface ExecutiveAnswers {
   companyName: string;
   contactName: string;
   contactEmail: string;
+  contactPhone: string;
+  declaredUsers: string;
   computerCount: string;
   internetSpeedMbps: string;
   itOwner: ItOwner;
@@ -52,6 +54,7 @@ const initialAnswers: ExecutiveAnswers = {
   companyName: "",
   contactName: "",
   contactEmail: "",
+  contactPhone:"", declaredUsers:"",
   computerCount: "",
   internetSpeedMbps: "",
   itOwner: "unknown",
@@ -199,6 +202,7 @@ function executiveAnswersFromRemote(value: Record<string, unknown>): ExecutiveAn
     companyName: typeof value["companyName"] === "string" ? value["companyName"] : "",
     contactName: typeof value["contactName"] === "string" ? value["contactName"] : "",
     contactEmail: typeof value["contactEmail"] === "string" ? value["contactEmail"] : "",
+    contactPhone:String(value["contactPhone"]??""),declaredUsers:String(value["declaredUsers"]??""),
     computerCount:
       typeof value["computerCount"] === "string"
         ? value["computerCount"]
@@ -286,7 +290,7 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-type ExecutiveResultChapter = "overview" | "findings" | "impact" | "actions";
+type ExecutiveResultChapter = "overview" | "findings" | "impact" | "actions" | "details";
 
 const executiveResultChapters: Array<{
   key: ExecutiveResultChapter;
@@ -294,9 +298,10 @@ const executiveResultChapters: Array<{
   shortLabel: string;
 }> = [
   { key: "overview", label: "Visão geral", shortLabel: "Visão geral" },
-  { key: "impact", label: "Perguntas e impacto", shortLabel: "Perguntas" },
-  { key: "findings", label: "Prioridades explicadas", shortLabel: "Achados" },
-  { key: "actions", label: "Converse com a Concierge", shortLabel: "Conversa" },
+  { key: "impact", label: "Impacto", shortLabel: "Perguntas" },
+  { key: "findings", label: "Prioridades", shortLabel: "Achados" },
+  {key:"details",label:"Evidências",shortLabel:"Evidências"},
+  { key: "actions", label: "Próxima conversa", shortLabel: "Conversa" },
 ];
 
 function joinLabels(labels: string[]) {
@@ -349,6 +354,7 @@ function executiveTransitionCopy(nextChapter: ExecutiveResultChapter | undefined
     };
   }
 
+  if(nextChapter==="details")return {title:"Como verificar",body:"",button:"Ver evidências"};
   if (nextChapter === "findings") {
     return {
       title: "Entenda as prioridades e o apoio possível",
@@ -518,10 +524,7 @@ export default function ExecutiveAssessmentPreview() {
       const nextUrl = `${window.location.pathname}${window.location.search}#${chapter}`;
       window.history.pushState(null, "", nextUrl);
       window.requestAnimationFrame(() => {
-        document.getElementById("executive-result-chapter-top")?.scrollIntoView({
-          behavior: "instant",
-          block: "start",
-        });
+        window.scrollTo({top:0,behavior:"instant"});
       });
     }
   };
@@ -557,6 +560,7 @@ export default function ExecutiveAssessmentPreview() {
       );
     }
 
+    if(step===1)return true;
     return answered.has(
       (
         [
@@ -569,7 +573,7 @@ export default function ExecutiveAssessmentPreview() {
           "afterHours",
           "mainConcern",
         ] as const
-      )[step - 1]!,
+      )[step - 2]!,
     );
   };
   const beginExecutiveAssessment = async () => {
@@ -639,6 +643,7 @@ export default function ExecutiveAssessmentPreview() {
         answers: {
           companyName: answers.companyName.trim(),
           contactName: answers.contactName.trim(),
+          contactPhone:answers.contactPhone.trim(),
           computerCount: answers.computerCount.trim(),
           internetSpeedMbps: answers.internetSpeedMbps.trim(),
           contactRole: "Diagnóstico executivo",
@@ -731,6 +736,16 @@ export default function ExecutiveAssessmentPreview() {
       setIsSubmittingRemote(false);
     }
   };
+
+  const attempted = useRef("");
+  useEffect(()=>{
+    if(!completed||!emailPending||!remoteSession||isSubmittingRemote||attempted.current===remoteSession.assessmentId)return;
+    const timer=window.setTimeout(()=>{
+      attempted.current=remoteSession.assessmentId;
+      void retryExecutiveNotification();
+    },4500);
+    return ()=>window.clearTimeout(timer);
+  },[completed,emailPending,remoteSession,isSubmittingRemote]);
 
   const handleDownloadReport = async () => {
     if (isPdfGenerating) return;
@@ -837,8 +852,8 @@ export default function ExecutiveAssessmentPreview() {
     return (
       <main>
         <Stage label="Resultado executivo">
-          <div className="relative z-10 mx-auto max-w-6xl">
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-300/[0.10] bg-[#081426]/62 px-4 py-3 backdrop-blur-md">
+          <div className="v-report relative z-10 mx-auto">
+            <div className="v-tools flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-300/[0.10] bg-[#081426]/62 px-4 py-3 backdrop-blur-md">
               <div className="flex flex-wrap gap-2" data-pdf-ignore="true">
                 <InternalBriefingButton token={internalReportToken} />
                 <button
@@ -867,7 +882,7 @@ export default function ExecutiveAssessmentPreview() {
 
             {remoteStatus && (
               <div
-                className="mt-4 rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-4 py-3 text-xs text-teal-200"
+                className="v-status mt-4 rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-4 py-3 text-xs text-teal-200"
                 data-pdf-ignore="true"
               >
                 <p role="status">{remoteStatus}</p>
@@ -880,63 +895,19 @@ export default function ExecutiveAssessmentPreview() {
                   >
                     {isSubmittingRemote
                       ? "Tentando encaminhar..."
-                      : "Tentar encaminhamento novamente"}
+                      : "Tentar de novo"}
                   </button>
                 )}
               </div>
             )}
 
-            <div id="executive-result-chapter-top" className="scroll-mt-5" data-pdf-ignore="true">
-              <div className="mt-5 hidden grid-cols-4 gap-2 rounded-2xl border border-cyan-300/[0.10] bg-[#081426]/62 p-2 backdrop-blur-md md:grid">
-                {executiveResultChapters.map((chapter, index) => (
-                  <button
-                    key={chapter.key}
-                    type="button"
-                    aria-current={activeResultChapter === chapter.key ? "step" : undefined}
-                    onClick={() => goToResultChapter(chapter.key)}
-                    className={`cursor-pointer rounded-xl px-3 py-3 text-left transition ${
-                      activeResultChapter === chapter.key
-                        ? "border border-cyan-400/25 bg-cyan-500/10 text-white"
-                        : "border border-transparent text-slate-500 hover:bg-slate-900/55 hover:text-slate-200"
-                    }`}
-                  >
-                    <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-300/70">
-                      0{index + 1}
-                    </span>
-                    <span className="mt-1 block text-sm font-semibold">{chapter.label}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="mt-5 rounded-2xl border border-cyan-300/[0.10] bg-[#081426]/62 px-4 py-3 backdrop-blur-md md:hidden">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-300/70">
-                      {activeChapterIndex + 1} de {executiveResultChapters.length}
-                    </p>
-                    <p className="mt-1 text-sm font-semibold text-white">
-                      {executiveResultChapters[activeChapterIndex]?.label}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {executiveResultChapters.map((chapter) => (
-                      <button
-                        key={chapter.key}
-                        type="button"
-                        aria-label={`Abrir ${chapter.label}`}
-                        aria-current={activeResultChapter === chapter.key ? "step" : undefined}
-                        onClick={() => goToResultChapter(chapter.key)}
-                        className={`h-2 cursor-pointer rounded-full transition-all ${
-                          chapter.key === activeResultChapter
-                            ? "w-7 bg-cyan-400"
-                            : "w-2.5 bg-slate-700"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+        <nav id="executive-result-chapter-top" className="result-index" aria-label="Capítulos do diagnóstico" data-pdf-ignore="true">
+          {executiveResultChapters.map(chapter => (
+            <button key={chapter.key} type="button"
+              aria-current={activeResultChapter === chapter.key ? 'step' : undefined}
+              onClick={() => goToResultChapter(chapter.key)}>{chapter.label}</button>
+          ))}
+        </nav>
 
             <div data-executive-report="true">
               <AssessmentLuminaReport
@@ -950,7 +921,7 @@ export default function ExecutiveAssessmentPreview() {
               (() => {
                 const transitionCopy = executiveTransitionCopy(nextChapter?.key);
                 return (
-                  <div className="mt-6" data-pdf-ignore="true">
+                  <div className="result-next v12-next" data-pdf-ignore="true">
                     <div className="rounded-2xl border border-cyan-500/18 bg-gradient-to-r from-cyan-500/[0.07] to-teal-500/[0.035] p-5 md:p-6">
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
@@ -970,7 +941,7 @@ export default function ExecutiveAssessmentPreview() {
                             onClick={() => goToResultChapter(nextChapter.key)}
                             className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 px-5 py-3 text-sm font-bold text-slate-950 transition hover:brightness-110"
                           >
-                            {transitionCopy.button}
+                            {({overview:'Entender o impacto',impact:'Conhecer as prioridades',findings:'Ver evidências',details:'Ver próximos passos',actions:'Próxima conversa'} as const)[activeResultChapter]}
                             <ArrowRight size={17} />
                           </button>
                         )}
@@ -991,13 +962,13 @@ export default function ExecutiveAssessmentPreview() {
   }
 
   return (
-    <Stage label="Diagnóstico executivo" position={step + 1} total={9} back={back}>
+    <Stage label="Diagnóstico executivo" position={step + 1} total={10} back={back}>
       <section>
-        <small>{step < 3 ? "Seu negócio" : "Proteção e resposta"}</small>
+        <small>{step < 4 ? "Seu negócio" : "Proteção e resposta"}</small>
         <div className="space-y-5">
           {step === 0 && (
             <>
-              <h1>Seu negócio</h1>{" "}
+              <h1>Vamos conhecer sua empresa.</h1>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="block">
                   <span className="mb-2 block text-sm font-semibold text-slate-200">
@@ -1040,11 +1011,12 @@ export default function ExecutiveAssessmentPreview() {
                     </span>
                   )}
                 </label>
+                <label>Telefone<input className={inputClass} type="tel" autoComplete="tel" maxLength={32} value={answers.contactPhone} onChange={e=>set("contactPhone",e.target.value)}/></label>
               </div>
-              <div className="rounded-2xl border border-slate-800 bg-slate-950/35 p-4 md:p-5">
+              </>)}{step===1 && (<><h1>Qual é o tamanho da sua operação?</h1><div className="v-environment">
                 <div className="mb-4">
                   <p className="text-sm font-semibold text-white">
-                    Duas informações rápidas sobre o ambiente
+                    Inclua os equipamentos de todas as unidades.
                   </p>
                   <p className="mt-1 text-xs leading-5 text-slate-500">
                     Pode informar valores aproximados. Se não souber, deixe em branco.
@@ -1088,9 +1060,9 @@ export default function ExecutiveAssessmentPreview() {
               </div>
             </>
           )}
-          {step === 1 && (
+          {step === 2 && (
             <Question
-              title="Hoje, quem normalmente cuida da tecnologia e da segurança da empresa?"
+              title="Quem cuida da tecnologia da empresa?"
               hint="Não precisa ser uma equipe de segurança dedicada."
             >
               <Choice
@@ -1122,8 +1094,8 @@ export default function ExecutiveAssessmentPreview() {
               </Choice>
             </Question>
           )}
-          {step === 2 && (
-            <Question title="Se internet ou sistemas importantes parassem hoje, como a operação seria afetada?">
+          {step === 3 && (
+            <Question title="Se os sistemas parassem hoje, o que aconteceria?" hint="Considere também uma interrupção da internet.">
               <Choice
                 selected={answers.operationalImpact === "low"}
                 onClick={() => set("operationalImpact", "low")}
@@ -1156,9 +1128,9 @@ export default function ExecutiveAssessmentPreview() {
               </Choice>
             </Question>
           )}
-          {step === 3 && (
+          {step === 4 && (
             <Question
-              title="Você sabe como os computadores da empresa são protegidos?"
+              title="Como os computadores são protegidos?"
               hint="Escolha a opção que mais se aproxima da realidade. Não é necessário saber o nome da ferramenta."
             >
               <Choice
@@ -1193,8 +1165,8 @@ export default function ExecutiveAssessmentPreview() {
               </Choice>
             </Question>
           )}
-          {step === 4 && (
-            <Question title="Sobre as informações importantes da empresa, qual cenário descreve melhor o backup?">
+          {step === 5 && (
+            <Question title="Como sua empresa recuperaria os dados?" hint="Pense no que aconteceria se os arquivos fossem perdidos.">
               <Choice
                 selected={answers.backup === "tested"}
                 onClick={() => set("backup", "tested")}
@@ -1224,8 +1196,8 @@ export default function ExecutiveAssessmentPreview() {
               </Choice>
             </Question>
           )}
-          {step === 5 && (
-            <Question title="Nas contas mais importantes, como e-mail, financeiro ou sistemas administrativos, existe uma confirmação além da senha?">
+          {step === 6 && (
+            <Question title="Além da senha, existe uma segunda proteção?" hint="Considere e-mail, financeiro e acessos administrativos.">
               <Choice selected={answers.mfa === "yes"} onClick={() => set("mfa", "yes")}>
                 Sim, na maioria das contas importantes
               </Choice>
@@ -1240,9 +1212,9 @@ export default function ExecutiveAssessmentPreview() {
               </Choice>
             </Question>
           )}
-          {step === 6 && (
+          {step === 7 && (
             <Question
-              title="A empresa tem alguma orientação sobre como colaboradores podem usar ferramentas de Inteligência Artificial?"
+              title="Há regras para o uso de IA na empresa?"
               hint="Por exemplo: ChatGPT, Copilot, Gemini e outras ferramentas que recebem informações digitadas ou arquivos."
             >
               <Choice
@@ -1278,8 +1250,8 @@ export default function ExecutiveAssessmentPreview() {
               </Choice>
             </Question>
           )}
-          {step === 7 && (
-            <Question title="Se um problema de segurança acontecer de madrugada, no fim de semana ou em um feriado, existe alguém definido para agir?">
+          {step === 8 && (
+            <Question title="Quem pode agir fora do expediente?" hint="Pense em um incidente de madrugada, no fim de semana ou em um feriado.">
               <Choice
                 selected={answers.afterHours === "yes"}
                 onClick={() => set("afterHours", "yes")}
@@ -1312,8 +1284,8 @@ export default function ExecutiveAssessmentPreview() {
               </Choice>
             </Question>
           )}
-          {step === 8 && (
-            <Question title="Qual situação de segurança mais preocupa você hoje?">
+          {step === 9 && (
+            <Question title="O que mais preocupa você hoje?">
               <Choice
                 selected={answers.mainConcern === "downtime"}
                 onClick={() => set("mainConcern", "downtime")}
@@ -1359,10 +1331,10 @@ export default function ExecutiveAssessmentPreview() {
             </Question>
           )}
         </div>{" "}
-        <div className="relative flex items-center justify-between gap-3 border-t border-cyan-300/[0.10] bg-[#061121]/35 px-6 py-5 md:px-8">
+        <div className="v12-form-nav relative flex items-center justify-between gap-3 border-t border-cyan-300/[0.10] bg-[#061121]/35 px-6 py-5 md:px-8">
           <button
             type="button"
-            onClick={() => step===0 ? setStarted(false) : moveStep(true,()=>{
+            data-back onClick={() => step===0 ? setStarted(false) : moveStep(true,()=>{
               direction(true);
               setStep(current=>current-1);
             })}
@@ -1372,11 +1344,11 @@ export default function ExecutiveAssessmentPreview() {
             Voltar
           </button>
 
-          {step < 8 ? (
+          {step < 9 ? (
             <button
               type="button"
               disabled={!canAdvance()}
-              onClick={() => moveStep(false,()=>{
+              data-forward onClick={() => moveStep(false,()=>{
                 direction(false);
                 setStep((current) => current + 1);
               })}
@@ -1418,7 +1390,7 @@ function Question({
   children: React.ReactNode;
 }) {
   return (
-    <fieldset>
+    <fieldset className="scene-question">
       <legend className="text-base font-bold leading-6 text-white">{title}</legend>
       {hint && <p className="mt-1.5 text-sm leading-6 text-slate-500">{hint}</p>}
       <div className="mt-3 grid gap-2.5 md:grid-cols-2">{children}</div>

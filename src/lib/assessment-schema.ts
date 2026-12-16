@@ -58,6 +58,10 @@ export const assessmentDataSchema =
     contactRole:
       text(160),
 
+    contactPhone: text(32),
+    edgeEquipment:z.array(z.enum(['isp','balancer','router','firewall','other','unknown'])).max(6).optional().catch(undefined),
+    edgeOther:text(160),
+    declaredUsers: text(8),
     contactEmail:
       text(200),
 

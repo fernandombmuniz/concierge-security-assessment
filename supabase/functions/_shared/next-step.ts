@@ -1,4 +1,4 @@
-import { concernContext } from './concern-context.ts';
+import { controlPriority, controlFamily } from './contextual-priority.ts';
 /** Próximo passo rastreável às respostas; não recalcula notas nem dimensiona produtos. */
 export interface RecommendedNextStep {
   title:string; participants:string; preparation:string; outcome:string;
@@ -16,6 +16,7 @@ export function buildRecommendedNextStep(a:Record<string,unknown>, mode:'executi
     const tests=String(a['restoreTests']??'');const isolation=String(a['backupIsolation']??'');
     if(backup==='none'||backup==='manual'||['never','once'].includes(tests)||isolation==='same_environment') add('recovery','recuperação','escopo das cópias e registros de restauração',backup==='none'?'Backup: ausência declarada':`Backup informado; ${tests==='never'?'restauração nunca testada declarada':tests==='once'?'teste realizado alguma vez, sem rotina confirmada':backup==='manual'?'rotina manual de cópia declarada':'separação das cópias a validar'}`,'Se a limitação for confirmada, avaliar Backup, testes de recuperação e separação das cópias.',120);
   }
+  if(executive&&a['itOwner']==='none')add('owner','responsabilidades','responsável e fluxo de decisão','TI: responsável não definido','Avaliar responsabilidades com a empresa antes de qualquer contratação.',130);
   const protection=String(a[executive?'protection':'endpointLevel']??'');
   const endpointPresent=!executive&&['basic_av','business_av','edr','managed_edr'].includes(protection);
   const limitedEndpointResponse=endpointPresent&&['alerts_only','none'].includes(String(a['endpointResponse']));
@@ -34,9 +35,9 @@ export function buildRecommendedNextStep(a:Record<string,unknown>, mode:'executi
   }
   const ai=String(a[executive?'aiGovernance':'aiUsageGovernance']??'');
   if(['partial','open'].includes(ai))add('ai','uso de IA','ferramentas de IA e orientações sobre dados',ai==='partial'?'IA: orientações informais ou parciais declaradas':'IA: uso sem regras definidas declarado','Se houver necessidade confirmada, apoiar a definição de regras e visibilidade do uso de IA; validar capacidades antes de associar um produto.',100);
-  const context=concernContext(a['mainConcern']);
-  candidates.sort((a,b)=>{const rank=(key:string)=>{const i=context.topics.indexOf(key);return i<0?100:i;};return rank(a.key)-rank(b.key)||b.priority-a.priority;});
-  const selected=candidates.filter((c,i,all)=>all.findIndex(x=>x.key===c.key)===i).slice(0,3);
+  const map:Record<string,string>={recovery:backup==='none'?'backup':a['backupIsolation']==='same_environment'?'isolation':'restore',protection:executive?'protection':'endpoint',response:'after-hours',capacity:'endpoint-response',network:'firewall',identity:'mfa',monitoring:'monitoring',assets:'inventory',reporting:'reporting',ai:'ai'};
+  candidates.sort((x,y)=>controlPriority(map[y.key]||y.key,'attention',a,mode)-controlPriority(map[x.key]||x.key,'attention',a,mode)||y.priority-x.priority);
+  const seen=new Set<string>();const selected=candidates.filter(c=>{const f=controlFamily(map[c.key]||c.key);if(seen.has(f))return false;seen.add(f);return true;}).slice(0,3);
   const keys=executive?['itOwner','protection','backup','mfa','aiGovernance','afterHours']:['firewallLevel','monitoring','endpointLevel','backupLevel','mfa','sharedAccounts','offboarding','assetInventory','vulnerabilityManagement','securityOperationsModel','incidentResponse','afterHoursResponse','aiUsageGovernance',...(endpointPresent?['endpointResponse']:[]),...(['manual','automated_local','cloud','multi_copy','managed'].includes(backup)?['restoreTests','backupIsolation']:[]),...(['utm','ngfw','managed_ngfw'].includes(String(a['firewallLevel']))?['firewallThreatPrevention','firewallReporting']:[])];
   const unknown=keys.filter(key=>a[key]==null||a[key]===''||a[key]==='unknown');
   const ownerMissing=executive&&['none','unknown',''].includes(String(a['itOwner']??''));

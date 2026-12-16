@@ -6,6 +6,7 @@ export const METHODOLOGY_VERSION = "v5.1-technical-operational";
 export const PRIVACY_NOTICE_VERSION = "2026-01";
 
 interface ApiResponse {
+  notification?: {sent?:boolean; alreadySent?:boolean; reason?:string};
   success?: boolean;
   error?: string;
   assessmentId?: string;
@@ -330,8 +331,19 @@ export async function completeAssessment({
       },
     });
 
+  let status=response.notification;
+  if(!status?.sent&&!status?.alreadySent){
+    console.warn("Envio pendente",data.assessmentId,status?.reason||"notification_missing");
+    if(status?.reason!=="resend_not_configured"){
+      await new Promise(resolve=>setTimeout(resolve,1300));
+      try{
+        status=(await callAssessmentApi({action:"complete",assessmentId:data.assessmentId,publicToken:data.editToken})).notification;
+      }catch{console.warn("Tentativa de envio não confirmada",data.assessmentId)}
+    }
+  }
   return {
     ok: true,
+    notified:Boolean(status?.sent||status?.alreadySent),
 
     completedAt:
       response.completedAt ??
@@ -339,6 +351,11 @@ export async function completeAssessment({
   };
 }
 
+
+export async function retryAssessmentNotification(assessmentId:string,editToken:string):Promise<boolean>{
+  const {notification}=await callAssessmentApi({action:"complete",assessmentId,publicToken:editToken});
+  return Boolean(notification?.sent||notification?.alreadySent);
+}
 
 export async function loadInternalAssessmentReport(
   token: string,

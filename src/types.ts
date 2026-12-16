@@ -158,6 +158,8 @@ export interface AssessmentData {
   sectorOther: string;
   contactName: string;
   contactRole: string;
+  contactPhone?: string;
+  declaredUsers?: string;
   contactEmail: string;
 
   users: number;

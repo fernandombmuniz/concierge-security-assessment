@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import {decision} from '../lib/decision-reading';
+import { useState,useLayoutEffect,useRef, type ReactNode } from "react";
 import {
   reportNarrative,
   type AssessmentReportModel,
@@ -23,9 +24,24 @@ export function Orbit({
   chapter?: string;
   renderDetail?: (control: ReportControl) => ReactNode;
 }) {
-  const [choice, set] = useState("");
+  const ringNode=useRef<HTMLDivElement>(null);
+  const previous=useRef<DOMRect|null>(null);
+  useLayoutEffect(()=>{
+    const ring=ringNode.current;
+    if(print||!ring)return;
+    const before=previous.current;
+    const after=ring.getBoundingClientRect();
+    previous.current=after;
+    if(!before||!after.width||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+    const dx=before.left+before.width/2-after.left-after.width/2;
+    if(Math.abs(dx)<4)return;
+    ring.animate([{transform:'translateX('+dx+'px) scale('+before.width/after.width+')'},{transform:'none'}],{duration:460,easing:'cubic-bezier(.22,.72,.18,1)'});
+  },[chapter,print]);
+  const [choice, setChoice] = useState("");
+  const [focused,focus]=useState("");
+  function set(group:string){setChoice(group);focus("")}
   const all = m.controls,
-    groups = Array.from(new Set(all.map((c) => c.area)));
+    groups = Array.from(new Set(all.map((c) => c.area))).sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const priority =
     reportNarrative(m).priorities[0] ??
     all.find((c) => c.state === "attention") ??
@@ -34,11 +50,13 @@ export function Orbit({
   const current = groups.includes(choice) ? choice : priority?.area;
   if (!current) return null;
   const list = all.filter((c) => c.area === current);
-  const item =
+  const item = list.find(c=>c.id===focused)??
     list.find((c) => c.id === priority?.id) ??
     list.find((c) => c.state === "attention") ??
     list.find((c) => c.state === "unknown") ??
     list[0]!;
+  const lead=reportNarrative(m); const read=decision(m,lead.priorities);
+  
   const n = count(all, "attention"),
     unknown = count(all, "unknown");
   const headline =
@@ -66,7 +84,7 @@ export function Orbit({
     </div>
   );
   const ring = (
-    <div className="cs-ring">
+    <div ref={ringNode} className="cs-ring">
       <svg viewBox="0 0 220 220" aria-hidden="true">
         <circle cx="110" cy="110" r="64" stroke="currentColor" strokeOpacity=".18" fill="none" />
         {groups.map((g, i) => {
@@ -79,7 +97,7 @@ export function Orbit({
               onClick={print ? undefined : () => set(g)}
               style={{ cursor: print ? "default" : "pointer" }}
             >
-              <path
+              <path pathLength="1"
                 style={print ? undefined : { animationDelay: i * 55 + "ms" }}
                 d={"M" + point(start) + " A96 96 0 0 1 " + point(end)}
                 fill="none"
@@ -93,6 +111,7 @@ export function Orbit({
                   <circle
                     key={c.id}
                     data-control={c.id}
+                    onClick={print?undefined:(event)=>{event.stopPropagation();setChoice(g);focus(c.id);}}
                     style={print ? undefined : { animationDelay: 230 + 55 * i + 32 * j + "ms" }}
                     className={c.state}
                     cx={x}
@@ -110,10 +129,7 @@ export function Orbit({
         })}
       </svg>
       <div>
-        <b>{m.score ?? "N/D"}</b>
-        {m.score !== null && "/100"}
-        <br />
-        Postura declarada
+        <b>{n}</b> de {all.length}<br/>Em atenção<br/><small className="v12-score">Índice: {m.score === null ? "N/D" : m.score+"/100"}</small>
       </div>
     </div>
   );
@@ -135,7 +151,7 @@ export function Orbit({
     return print ? (
       <div key={g}>{text}</div>
     ) : (
-      <button key={g} aria-pressed={g === current} onClick={() => set(g)}>
+      <button key={g} title={"Explorar "+name(g)} aria-pressed={g === current} onClick={() => set(g)}>
         {text}
       </button>
     );
@@ -153,34 +169,29 @@ export function Orbit({
     );
   return (
     <section className={`cs-result ${renderDetail ? "cs-result-detail" : ""}`}>
-      <small>{m.company} · Resultado</small>
-      <h1>
-        {renderDetail
-          ? chapter === "impact"
-            ? "Impacto na operação"
-            : "Prioridades para a conversa"
-          : headline}
-      </h1>
-      {!renderDetail && (
-        <p>
-          {all.length} controles considerados · {unknown} a confirmar. “Informado” indica o que foi
-          declarado pela empresa.
-        </p>
-      )}
+      <small>{m.company} · {m.mode==="executive"?"Executivo":"Completo"}</small>
+      <h1 key={chapter}>{renderDetail ? chapter==="impact"?"Impacto na operação":chapter==="details"?"Evidências para a decisão":"Por onde começar" : lead.priorities.length?read.title:headline}</h1>
+      {!renderDetail&&<div className="v-reading" aria-live="polite" key={current+choice}>
+        <small>{choice?name(current):lead.priorities.length?headline:m.concern}</small>
+        <p>{choice?item.title+" · "+item.informed:read.reason}</p>
+        <div className="v-coverage">{all.length} controles considerados{unknown>0?' · '+unknown+' a confirmar':''} · A nota considera cada resposta, inclusive as parciais.</div>
+      </div>}
       <div className="cs-split">
         <div className={groups.length === 4 ? "cs-four" : ""}>
           {ring}
+          <p className="v12-orbit-hint">Selecione uma área para explorar os controles.</p>
           <div className="cs-dims">{dims}</div>
           {legend}
         </div>
         <article
           aria-live="polite"
-          key={chapter + current}
+          key={chapter + current+item.id}
           className="cs-in"
           data-initial={!choice && !renderDetail}
         >
           <span className="cs-wire" aria-hidden="true" />
           <small>Em foco · {name(current)}</small>
+          {renderDetail&&list.length>1&&<div className="v-controls">{list.map((c,i)=><button key={c.id} aria-pressed={item.id===c.id} title={c.title} aria-label={c.title} onClick={()=>focus(c.id)}>{i+1}</button>)}</div>}
           {renderDetail ? (
             renderDetail(item)
           ) : (

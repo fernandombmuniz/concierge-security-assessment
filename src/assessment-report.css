@@ -72,3 +72,15 @@
 .al-v7.al-export .al-v7-priority .al-v7-related{font-size:14px;color:#a9c1d1;line-height:1.45}
 .al-v7.al-export .al-v7-operating .al-v7-network-facts{font-size:12px;line-height:1.45}
 .al-v7.al-export .al-v7-operating .al-panel{padding:11px 16px}
+
+/* 16:9 report, with a static ring and source links */
+.assessment-lumina.al-export,.assessment-lumina.al-export .al-page{width:1488px!important}
+.assessment-lumina.al-export .al-page{min-height:837px!important;padding:32px 50px!important;background:linear-gradient(108deg,#06192c,#0b273c);border:0}
+.assessment-lumina.al-export .al-panel{background:transparent;border:0;border-top:1px solid #365669;border-radius:0;padding:14px 0;box-shadow:none}
+.assessment-lumina.al-export .al-heading h2{font-size:39px;letter-spacing:-.035em}
+.assessment-lumina.al-export .al-label{font-size:14px;letter-spacing:.07em}
+.assessment-lumina.al-export .al-body{gap:11px}
+.assessment-lumina.al-export .scene-evidence{color:#d0e3ef;font-size:16px;margin-top:12px;line-height:1.45}
+.assessment-lumina.al-export .scene-evidence a{color:#56d9ed;text-decoration:underline}
+.assessment-lumina.al-export .al-method-note{font-size:15px;line-height:1.5}
+.assessment-lumina.al-export .cs-static .cs-ring{max-width:202px}

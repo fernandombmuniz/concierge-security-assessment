@@ -12,7 +12,7 @@ export async function preparePdfTextLayer(pdf:jsPDF){
 }
 /** Mantém a imagem visual e posiciona texto Unicode selecionável sobre cada palavra. */
 export function addPdfTextLayer(pdf:jsPDF,page:HTMLElement,width:number,height:number){
- const bounds=page.getBoundingClientRect();const sx=297/width,sy=210/height;
+ const bounds=page.getBoundingClientRect();const sx=pdf.internal.pageSize.getWidth()/width,sy=pdf.internal.pageSize.getHeight()/height;
  const walker=document.createTreeWalker(page,NodeFilter.SHOW_TEXT);const range=document.createRange();
  pdf.saveGraphicsState();
  try{for(let node=walker.nextNode();node;node=walker.nextNode()){

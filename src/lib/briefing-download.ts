@@ -1,5 +1,5 @@
 import { downloadInternalBriefingPdf } from './internal-briefing-pdf';
-export interface ProtectedBriefing {html:string;subject:string;companyName:string;}
+export interface ProtectedBriefing {html:string;subject:string;companyName:string;handoff?:unknown;}
 export async function fetchInternalBriefing(token:string,signal?:AbortSignal):Promise<ProtectedBriefing>{
  const base=import.meta.env['VITE_SUPABASE_URL'] as string|undefined;const key=import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] as string|undefined;
  if(!token||!base||!key)throw Error('Não foi possível abrir o briefing. Verifique o link e a configuração do aplicativo.');

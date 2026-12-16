@@ -1,3 +1,6 @@
+import {ContinuityReference} from './ContinuityReference';
+import {DecisionPages} from './DecisionPages';
+import {insight} from '../lib/decision-reading';
 import { Orbit } from './Orbit';
 import { diagnosticEditorial } from '../../supabase/functions/_shared/diagnostic-editorial.ts';
 import type { ReactNode } from 'react';
@@ -19,66 +22,61 @@ function Page({ model, title, kicker, sub, children, className = '' }: { model: 
 }
 function Field({ label, children }: { label: string; children: ReactNode }) { return <section className="al-field"><b>{label}</b>{children}</section>; }
 function Source({label,url}:{label:string;url:string}){return <a className="al-source" href={url} target="_blank" rel="noreferrer">Referência: {label}</a>;}
-function Priority({control:c,index,model:m}:{control:ReportControl;index:number;model:AssessmentReportModel}){
- const e=diagnosticEditorial(c.id,c.state,c.informed);const family=['backup','restore','isolation'].includes(c.id)?'recovery':['mfa','shared','offboarding'].includes(c.id)?'identity':['after-hours','incident','monitoring','endpoint-response','owner'].includes(c.id)?'response':c.id;
- const relation=m.connections?.find(x=>x.id===family);
- const relatedIds=family==='recovery'?['backup','restore','isolation']:family==='identity'?['mfa','shared','offboarding']:family==='response'?['incident','after-hours','monitoring']:[];
- const related=m.mode==='full'?m.controls.filter(x=>x.id!==c.id&&relatedIds.includes(x.id)).slice(0,2):[];
- return <Page className="al-v7-priority" model={m} kicker={`${String(index+2).padStart(2,'0')} / PRIORIDADE PARA A CONVERSA`} title={relation?.title||c.title} sub={stateLabels[c.state]}>
- <article className={`al-panel al-state-${c.state} al-v7-declaration`} data-report-block="true"><span className="al-label">O QUE VOCÊ INFORMOU</span><p>{c.informed}</p>{related.length>0&&<p className="al-v7-related">Também informado: {related.map(x=>x.informed.replace(/ Solução não informada\./g,'')).join(' ')}</p>}</article>
- <div className="al-v7-columns" data-report-block="true"><article className="al-panel"><span className="al-label">O QUE ISSO MUDA NA OPERAÇÃO</span><p>{relation?.meaning||e.meaning}</p><Source label={e.reference} url={e.url}/></article><article className="al-panel al-v7-help"><span className="al-label">COMO A CONCIERGE CONTRIBUI</span><p>{e.help}</p></article></div>
- <article className="al-panel al-v7-question" data-report-block="true"><span className="al-label">O QUE VAMOS ESCLARECER JUNTOS</span><h3>{relation?.question||e.question}</h3><p>{e.gain}</p></article>
- </Page>;
+function Evidence({control}:{control:ReportControl}) {
+ const categories:Record<string,string>={backup:"PR.DS-11",restore:"PR.DS-11",isolation:"PR.DS-11",mfa:"PR.AA",monitoring:"DE.CM",inventory:"ID.AM",owner:"GV.RR",ai:"GV.PO",incident:"RS.MA","after-hours":"RS.MA",firewall:"PR.IR",endpoint:"PR.PS"};
+ const category=insight(control).ref||categories[control.id]||(control.area==="Contas e acessos"?"PR.AA":control.area==="Internet e rede"?"PR.IR":"");
+ return <div className="scene-evidence"><b>Evidência a validar</b> · {control.evidence} <a href="https://doi.org/10.6028/NIST.CSWP.29" target="_blank" rel="noreferrer">NIST CSF 2.0 {category}</a></div>
 }
-function Closing({model:m,number}:{model:AssessmentReportModel;number:number}){
- const reading=reportNarrative(m);const priorities=reading.priorities;
- const subjects=priorities.map(c=>c.title.replace(/^./,v=>v.toLocaleLowerCase('pt-BR'))).join('; ');
- return <Page model={m} kicker={`${String(number).padStart(2,'0')} / PRÓXIMA CONVERSA`} title="Transformar esta leitura em uma decisão bem orientada" sub="Uma conversa de 30 minutos, com sua equipe e a Concierge.">
- <article className="al-panel al-v7-help" data-report-block="true"><h3>{priorities.length?'Começar pelo que mais importa para sua operação':'Preservar o que funciona e compreender sua abrangência'}</h3><p>{priorities.length?`A conversa parte destas prioridades: ${subjects}. Relacionamos as respostas aos serviços essenciais, esclarecemos as dependências e identificamos onde o apoio especializado faz diferença.`:'As respostas descrevem controles favoráveis. A conversa aprofunda a cobertura existente, as dependências entre as proteções e as oportunidades de manter essa capacidade ao longo do tempo.'}</p><p>Você não precisa preparar documentos. Podemos começar pelo que sua equipe já conhece do ambiente e aprofundar os pontos necessários durante a reunião.</p></article>
- <div className="al-v7-columns" data-report-block="true"><article className="al-panel"><span className="al-label">O RESULTADO DA CONVERSA</span><p>Prioridades compreendidas, responsabilidades alinhadas e direção para o próximo levantamento técnico. O Concierge Experience apoia essa construção ao vivo, com os detalhes que fizerem sentido para sua empresa.</p></article><article className="al-panel al-v7-contact"><span className="al-label">AGENDE COM A CONCIERGE</span><a href="https://wa.me/5581981486452">Conversar pelo WhatsApp oficial</a><a href="mailto:concierge@concierge.seg.br">concierge@concierge.seg.br</a><a href="tel:+558131942030">(81) 3194-2030</a><a href="tel:+558131942031">(81) 3194-2031</a><a href="https://www.concierge.seg.br">www.concierge.seg.br</a></article></div>
- <div className="al-roles" data-report-block="true"><Field label="SUA EMPRESA E A TI"><p>Definem políticas, prioridades, responsáveis e autorizações.</p></Field><Field label="CONCIERGE"><p>Executa a implantação, gestão e operação técnica acordadas, como apoio especializado à equipe.</p></Field></div>
- <div className="al-v7-method" data-report-block="true">Leitura baseada nas respostas fornecidas, sem inspeção ou testes do ambiente. A nota resume as escolhas do formulário; não representa percentual de proteção ou conformidade e não deve ser comparada entre as duas trilhas. As referências orientam as práticas; escopo, cobertura e dimensionamento são definidos no aprofundamento técnico. <a href={LGPD_URL}>LGPD, art. 46</a> · <a href={INCIDENT_URL}>ANPD, incidentes com dados pessoais</a>.</div>
- </Page>;
+function Closing({model:m}:{model:AssessmentReportModel}){
+ const r=reportNarrative(m);
+ const first=r.priorities[0]||r.favorable[0];
+ return <section className="v-meet">
+ <div><small>CONCIERGE EXPERIENCE · 30 MINUTOS</small>
+ <h2>{first?insight(first).question:'Que proteção sua empresa quer preservar?'}</h2>
+ <p>Vamos identificar juntos o que já funciona, qual serviço depende dessa proteção e quem pode tomar a primeira decisão.</p></div>
+ <div><small>NA CONVERSA COM SUA EQUIPE</small>
+ {(r.priorities.length?r.priorities:r.favorable.slice(0,3)).map((c,i)=><p key={c.id}><strong>0{i+1} · {insight(c).title}</strong> {insight(c).answer}</p>)}
+ <a href="https://wa.me/5581981486452">Conversar com a Concierge</a>
+ <p>Você não precisa preparar documentos.</p></div></section>
 }
 function OperatingContext({model:m}:{model:AssessmentReportModel}){
- const connections=m.connections?.filter(x=>['sites','capacity'].includes(x.id))||[];
- const networkFacts=m.details.find(g=>g.title==='Internet e rede')?.rows.filter(([label])=>/^(Link \d|VPN em uso|Segmentação)/.test(label)).map(([label,value])=>`${label}: ${value}`).join(' · ');
+ const connections=m.connections?.filter(x=>['sites','capacity','edge','remote','isolation','recovery','coverage','contradiction'].includes(x.id))||[];
+ const networkFacts=m.details.find(g=>g.title==='Internet e rede')?.rows.filter(([label])=>/^(Link \d|Acesso de fora da rede|Segmentação)/.test(label)).map(([label,value])=>`${label}: ${value}`).join(' · ');
  const network=m.controls.find(c=>c.id==='firewall');const networkEditorial=diagnosticEditorial('firewall',network?.state||'unknown',network?.informed||'');
  return <Page className="al-v7-operating" model={m} kicker="05 / CONTEXTO PARA O APROFUNDAMENTO" title="Relacionar a estrutura existente à continuidade" sub={m.operatingContext||'Porte, operação e dependências informadas.'}>
  <article className="al-panel" data-report-block="true"><span className="al-label">INTERNET E REDE</span><h3>{m.equipment||'Equipamentos a esclarecer'}</h3><p>{network?.informed}</p><p className="al-v7-network-facts">{networkFacts}</p><p>{networkEditorial.meaning}</p><Source label={networkEditorial.reference} url={networkEditorial.url}/></article>
  {connections.length>0&&<div className={`al-v7-columns ${connections.length===1?'al-v7-single':''}`} data-report-block="true">{connections.slice(0,2).map(c=><article className="al-panel" key={c.id}><h3>{c.title}</h3><p>{c.basis} {c.meaning}</p><Source label={c.reference} url={c.url}/></article>)}</div>}
- {m.financial&&<article className="al-panel al-v7-finance" data-report-block="true"><span className="al-label">REFERÊNCIA ILUSTRATIVA DE PARADA</span><h3>{m.financial.range.map(n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0})).join(' a ')}</h3><p>{m.financial.assumptions}</p><p>Estimativa paramétrica do aplicativo para discutir continuidade. Não é perda observada, previsão de ataque ou economia garantida. Multas, reputação e resgate ficam fora da soma.</p></article>}
  </Page>;
 }
 export default function AssessmentLuminaReport({model:m,chapter,all=false}:{model:AssessmentReportModel;chapter:ReportChapter;all?:boolean}){
+ if(all)return <DecisionPages m={m}/>;
  const reading=reportNarrative(m);
- const selected=(reading.priorities.length?reading.priorities:prioritizedControls(m.controls,m.concern).filter(c=>c.state!=='not-applicable')).slice(0,3);
- const healthy=!reading.priorities.length;const connection=m.connections?.[0];const allUnknown=m.controls.every(c=>['unknown','not-applicable'].includes(c.state));
- const title=allUnknown?'Conhecer a proteção para decidir com clareza':healthy?'Uma estrutura favorável: o que vale preservar':reading.openingTitle;
- const summary=allUnknown?'As respostas mostram que ainda falta visibilidade sobre as proteções da empresa. A primeira contribuição da conversa é esclarecer o que existe, quem acompanha e quais informações são necessárias para decidir.':healthy?'Os controles informados já oferecem uma base para a segurança. O próximo passo é compreender como essa proteção cobre a operação e se mantém consistente quando o ambiente muda.':reading.summary;
  const show=(c:ReportChapter)=>all||chapter===c;
  return <div className={`assessment-lumina al-editorial al-v7 ${m.mode==='executive'?'al-executive-editorial':'al-full-editorial'}`} data-lumina-assessment="true" data-reading={all ? undefined : chapter}>
- {!all&&['overview','impact','findings'].includes(chapter)&&(
+ {!all&&(['overview','impact','findings'].includes(chapter)||(m.mode==='executive'&&chapter==='details'))&&(
    <Orbit model={m} chapter={chapter} {...(chapter==='overview'?{}:{renderDetail:(control:ReportControl)=>{
      const editorial=diagnosticEditorial(control.id,control.state,control.informed);
-     return <>
-       <h2>{editorial.question}</h2>
+     const family=['backup','restore','isolation'].includes(control.id)?'recovery':['mfa','shared','offboarding'].includes(control.id)?'identity':['incident','after-hours','monitoring'].includes(control.id)?'response':control.id;
+     const relation=control.state==='attention'?m.connections?.find(c=>c.id===family||(control.id==='mfa'&&c.id==='remote')||(['endpoint','endpoint-response'].includes(control.id)&&c.id==='capacity')||(control.id==='firewall'&&c.id==='edge')||(control.id==='isolation'&&c.id==='isolation')):undefined;
+     if(control.state==='not-applicable')return <><h2>{control.title}</h2><p>{control.informed}</p><p>Este controle ficou fora da análise pelo uso declarado.</p></>;
+     if(chapter==='details') return <>
+       <h2>{control.title}</h2><p>{control.informed}</p>
+       <Evidence control={control}/><hr/><small>Referência técnica</small>
+       <p>{editorial.gain}</p><Source label={editorial.reference} url={editorial.url}/>
+     </>;
+     if(chapter==='impact')return <>
+       <h2>{relation?.question||insight(control).question}</h2>
        <p><strong>{stateLabels[control.state]}</strong> · {control.informed}</p>
-       <p>{editorial.meaning}</p>
-       <hr/>
-       <small>{chapter==='impact'?'O que esclarecer':'Como a Concierge contribui'}</small>
-       <p>{chapter==='impact'?editorial.gain:editorial.help}</p>
-       {chapter==='findings'&&<details className="cs-evidence">
-         <summary>Ver referência e próximo passo</summary>
-         <p>{control.action}</p>
-         <Source label={editorial.reference} url={editorial.url}/>
-       </details>}
+       <p>{relation?.meaning||(control.state==='attention'?insight(control).impact:editorial.meaning)}</p>
+     </>;
+     return <><h2>{control.title}</h2><p>{control.action}</p><hr/>
+       <small>Como a Concierge contribui</small><p>{editorial.help}</p>
+       {m.mode==='full'&&<><Evidence control={control}/><Source label={editorial.reference} url={editorial.url}/></>}
      </>;
    }})}/>
  )}
- {all&&<Page model={m} kicker="01 / SEU CENÁRIO E A DECISÃO" title={title} sub={`${m.company} · ${reading.openingSubtitle}`}><Orbit model={m} print/><article className="al-panel al-v7-synthesis" data-report-block="true"><span className="al-label">A LEITURA DAS SUAS RESPOSTAS</span><p>{summary}</p>{!allUnknown&&!healthy&&<p>{connection?'O aprofundamento começa pela relação entre essas condições e as atividades que sua empresa precisa manter.':reading.context.why}</p>}</article><article className="al-panel" data-report-block="true"><span className="al-label">O QUE JÁ AJUDA</span><p>{reading.favorable.length?`${reading.favorable.map(c=>c.title).join('; ')}. Esses recursos entram na conversa como parte da estrutura a aproveitar.`:'O diagnóstico organiza os pontos ainda desconhecidos para que a conversa com a equipe tenha uma direção clara.'}</p></article><div className="al-method-note" data-report-block="true">{m.facts.filter(f=>!['Controles lidos','Formato','Frentes'].includes(f.label)).map(f=>`${f.label}: ${f.value}`).join(' · ')}. Prioridades ligadas à preocupação informada: {m.concern}.</div></Page>}
- {all&&selected.map((c,i)=><Priority key={c.id} control={c} index={i} model={m}/>)}
  {m.mode==='full'&&show('details')&&<OperatingContext model={m}/>}
- {(show('actions')||(!all&&m.mode==='executive'&&chapter==='details'))&&<Closing model={m} number={m.mode==='full'?6:5}/>}
+ {show('impact')&&<ContinuityReference model={m}/>}
+ {(show('actions'))&&<Closing model={m}/>}
  </div>;
 }

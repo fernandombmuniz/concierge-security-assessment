@@ -49,7 +49,7 @@ export default function InternalAssessmentReview() {
     if (executive) { update({ ...state, executive: { ...state.executive, [key]: value } }); return; }
     const next = structuredClone(state.full) as AssessmentData & Record<string, unknown>;
     if (['link0', 'link1'].includes(key)) { const i = key === 'link0' ? 0 : 1; next.links[i] = { speedMbps: Number(value) || 0 }; }
-    else if (key === 'endpointCount') { next.endpointCount = Number(value); next.devices = Number(value); next.users = Number(value); }
+    else if (key === 'endpointCount') { next.endpointCount = Number(value); next.devices = Number(value); }
     else if (key === 'firewallLevel') {
       next.firewallLevel = value as AssessmentData['firewallLevel'];
       next.firewallThreatPrevention = value === 'none' || value === 'isp' ? 'no' : value === 'router' || value === 'utm' ? 'partial' : value === 'ngfw' || value === 'managed_ngfw' ? 'yes' : 'unknown';
