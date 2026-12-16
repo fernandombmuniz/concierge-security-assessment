@@ -1,4 +1,3 @@
-import {ContinuityReference} from './ContinuityReference';
 import {DecisionPages} from './DecisionPages';
 import {insight} from '../lib/decision-reading';
 import { Orbit } from './Orbit';
@@ -76,7 +75,6 @@ export default function AssessmentLuminaReport({model:m,chapter,all=false}:{mode
    }})}/>
  )}
  {m.mode==='full'&&show('details')&&<OperatingContext model={m}/>}
- {show('impact')&&<ContinuityReference model={m}/>}
  {(show('actions'))&&<Closing model={m}/>}
  </div>;
 }

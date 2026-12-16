@@ -1135,3 +1135,73 @@
 .cs :is(.cs-form,.v-executive):has(.v12-form-nav){padding-bottom:84px}
 .cs .v12-form-nav{position:sticky;bottom:0;z-index:12;background:#081526f5;backdrop-filter:blur(12px);padding:12px 14px;margin-top:12px;border-radius:10px;box-shadow:0 -7px 22px #020b1955}
 @media(max-width:720px){.cs .v12-form-nav{padding:10px 12px;bottom:env(safe-area-inset-bottom,0px)}}
+
+/* V13 interaction refinement; screen only, preserve PDF composition. */
+@media screen {
+.cs .v-report .result-index button{font-size:clamp(14px,1.05vw,18px);min-height:44px;line-height:1.3}
+.cs .cs-dims button:hover{outline:none;background:var(--wash)}
+.cs .cs-dims button:focus-visible,.cs .scene-question button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cs .scene-question button[aria-pressed]:hover:not(:focus-visible){outline:none;border-color:var(--line);background:var(--wash);box-shadow:none}
+.cs .scene-question button[aria-pressed=true]{transform:none;box-shadow:inset 2px 0 var(--accent)}
+.cs .v-report .v12-orbit-hint{position:static;display:block;clear:both;margin:12px 0 10px;line-height:1.5;font-size:14px;overflow-wrap:anywhere}
+.cs .v-report .cs-ring .v12-score{font-size:clamp(13px,1vw,17px);line-height:1.4}
+.cs .v-report .v12-next:has(button),.cs .v12-form-nav{box-shadow:none;border-top:1px solid var(--line)}
+.cs .v12-form-nav{background:var(--bg);border-radius:0}
+.cs .v13-download{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:12px 20px;border:1px solid transparent;border-radius:9px;background:#075b70;color:white;font-weight:700;font-size:15px;transition:background .18s}
+.cs .v13-download:hover{background:#08788b}
+.cs .v13-download:disabled{opacity:.55;cursor:wait}
+.cs .v13-completion{margin:30px auto;padding:clamp(22px,4vw,60px);border:1px solid var(--line);background:var(--paper);text-align:center;border-radius:16px;animation:v13-reveal .85s ease both}
+.cs .v13-completion-mark{display:grid;place-items:center;width:78px;height:78px;margin:0 auto 18px;border:1px solid var(--accent);border-radius:50%;color:var(--accent);background:var(--wash)}
+.cs .v13-completion h2{font-size:clamp(26px,3vw,44px);line-height:1.15;color:var(--ink);margin:12px auto;max-width:24ch}
+.cs .v13-completion p{color:var(--muted);margin:8px auto;max-width:65ch}
+.cs .v13-completion-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:28px 0}
+.cs .v13-completion-stats strong{display:block;font-size:clamp(26px,4vw,48px);color:var(--ink)}
+.cs .v13-completion-stats span{font-size:14px;color:var(--muted)}
+.cs .v13-report-delivery{border-top:1px solid var(--line);padding-top:24px;display:flex;align-items:center;justify-content:space-between;gap:20px;text-align:left}
+.cs .v13-report-delivery h3{font-size:22px;color:var(--ink)}
+.cs .v13-volume{display:grid;gap:8px;margin:12px 0;max-width:360px}
+.cs .v13-loading{padding:64px 0;text-align:center;color:var(--muted)}
+@media(min-width:950px){.cs .v-report .cs-result .cs-ring{width:min(29vw,46svh,490px);max-width:100%}}
+@media(max-width:949px){.cs .v-report .cs-result .cs-ring{width:min(230px,75vw);max-width:100%}.cs .v13-report-delivery{flex-direction:column;text-align:center}.cs .v13-report-delivery button{width:100%}}
+@keyframes v13-reveal{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.cs .v13-completion{animation:none}}
+}
+
+.cs .v13-intro{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(24px,6vw,100px);max-width:1250px;margin:clamp(30px,9vh,100px) auto;align-items:center}
+.cs .v13-intro h1{font-size:clamp(32px,4.5vw,68px)}
+.cs .v13-intro h2{font-size:24px;color:var(--ink)}
+.cs .v13-intro p,.cs .v13-intro li,.cs .v13-consent{color:var(--muted)}
+.cs .v13-intro ul{display:grid;gap:14px;margin:20px 0}
+.cs .v13-intro li,.cs .v13-consent,.cs .v13-privacy{display:flex;align-items:flex-start;gap:10px}
+.cs .v13-intro li svg{color:var(--accent);flex:none}
+.cs .v13-consent{border-top:1px solid var(--line);padding-top:18px;font-size:14px}
+.cs .v13-consent input{width:18px;height:18px;flex:none;accent-color:var(--accent)}
+.cs .v13-privacy{margin:16px 0;color:var(--accent);font-size:14px}
+@media(max-width:760px){.cs .v13-intro{grid-template-columns:1fr;margin:24px auto}.cs .v13-intro .v13-download{width:100%}}
+
+/* V14: stable interaction states, no simultaneous entry animations. */
+.cs .cs-form :is(.v-part,.v-technical,.scene-question,legend,h1,button,fieldset){animation:none!important}
+.cs .cs-form :is(button[aria-pressed],button[aria-checked]){border:0!important;border-top:1px solid var(--line)!important;border-radius:0;box-shadow:none!important;outline:none;transform:none!important;transition:background-color .18s,color .18s!important}
+.cs .cs-form :is(button[aria-pressed],button[aria-checked]):hover{background:var(--wash)!important;outline:none}
+.cs .cs-form :is(button[aria-pressed=true],button[aria-checked=true]){background:var(--wash)!important;box-shadow:inset 2px 0 var(--accent)!important;color:var(--accent)}
+.cs .cs-form :is(button[aria-pressed],button[aria-checked]):focus-visible,.cs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cs button:hover:not(:focus-visible){outline:none!important}
+.cs .cs-form .v12-form-nav{box-shadow:none;background:var(--bg);border-radius:0;padding-block:10px}
+.cs .cs-meter small{font-size:15px;letter-spacing:.06em;line-height:1.3;color:var(--ink)}
+.cs .v13-volume{max-width:420px}
+.cs .j14-reset{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;border:0;background:none;color:var(--muted);font-size:13px}
+.cs .j14-reset:hover{color:var(--accent)}
+.cs .j14-full-links{display:flex;justify-content:flex-end;min-height:0}
+.cs .j14-full-links>header{margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;display:block!important}
+.cs .j14-full-links>header>:first-child{display:none!important}
+.cs .j14-full-links>header nav{display:flex!important;flex-wrap:wrap;gap:6px;padding:0!important;border:0!important}
+.cs .j14-full-links>header nav :is(a,span){min-height:30px;padding:4px 8px;font-size:12px}
+.cs .v-report:has(.v14-journey){padding-bottom:0!important}
+.cs .v-report:has(.v14-journey) .v-status{font-size:13px}
+.cs .v-report:has(.v14-journey) .j14-download{background:var(--j14-cta);color:#fff}
+.cs[data-theme=dark] .v-report:has(.v14-journey) .j14-download{color:#041b23}
+
+/* V15: retain the approved hover; remove independent entrance flashes. */
+.cs .cs-form::before,.cs .v12-signal>circle,.cs .v12-signal g:not(.v12-active) path{animation:none!important}
+.cs .v12-signal g.v12-active path{animation:traceWire .85s ease-out both}
+@media(prefers-reduced-motion:reduce){.cs .v12-signal g.v12-active path{animation:none!important}}

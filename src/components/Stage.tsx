@@ -6,26 +6,15 @@ import { flushSync } from "react-dom";
 const ease="cubic-bezier(.19,.82,.21,1)";
 const reduce=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function moveStep(back:boolean,update:()=>void){
-  const panel=document.querySelector<HTMLElement>(".cs-form");
-  if(!panel||reduce()){update();return}
-  const box=panel.getBoundingClientRect();
-  const ghost=panel.cloneNode(true) as HTMLElement;
-  ghost.inert=true;
-  ghost.setAttribute("aria-hidden","true");
-  ghost.querySelectorAll("[id]").forEach(el=>el.removeAttribute("id"));
-  ghost.classList.add("v-ghost");
-  Object.assign(ghost.style,{position:"fixed",pointerEvents:"none",margin:"0",left:box.x+"px",top:box.y+"px",width:box.width+"px"});
-  ghost.querySelectorAll("section>div:last-child.flex,.mt-7.flex,.v-signal,section>small").forEach(el=>{(el as HTMLElement).style.visibility="hidden"});
-  const host=panel.parentElement;
   flushSync(update);
-  if(panel.isConnected||!host?.isConnected){
-    const part=panel.querySelector('.v-part');
-    if(part){part.animate([{opacity:0,transform:"translateX("+(back?-60:60)+"vw)"},{opacity:1,transform:"none"}],{duration:430,easing:ease});panel.focus({preventScroll:true})}
-    return;
-  }
-  host.append(ghost);
-  const out=ghost.animate([{opacity:1,transform:"translateX(0)"},{opacity:0,transform:"translateX("+(back?52:-52)+"vw) scale(.94)"}],{duration:270,easing:"cubic-bezier(.42,0,.58,1)",fill:"forwards"});
-  out.finished.then(()=>ghost.remove(),()=>ghost.remove());
+  if(reduce())return;
+  const panel=document.querySelector<HTMLElement>(".cs-form");
+  if(!panel)return;
+  // Animate one content region; never duplicate the whole form or hide its navigation.
+  const target=panel.querySelector<HTMLElement>(".v-part:not([hidden]),.scene-question,.v-environment,.v-technical,.space-y-5");
+  if(!target)return;
+  target.getAnimations().forEach(a=>a.cancel());
+  target.animate([{opacity:.78,transform:"translateX("+(back?-64:64)+"px)"},{opacity:1,transform:"translateX(0)"}],{duration:1350,easing:"cubic-bezier(.25,.6,.25,1)"});
 }
 
 function Signal({step}:{step:number}){
@@ -34,7 +23,7 @@ function Signal({step}:{step:number}){
  useLayoutEffect(()=>{
   const layer=svg.current,host=layer?.parentElement;
   if(!layer||!host)return;
-  let frame=0,until=performance.now()+850;
+  let frame=0,until=performance.now()+1450;
   const measure=()=>{
    const rect=host.getBoundingClientRect();
    const buttons=Array.from(host.querySelectorAll<HTMLButtonElement>('.scene-question button[aria-pressed]')).filter(el=>el.getBoundingClientRect().width>0);
@@ -46,7 +35,7 @@ function Signal({step}:{step:number}){
    setGeometry(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);
   };
   const run=()=>{measure();if(performance.now()<until)frame=requestAnimationFrame(run);};
-  const refresh=()=>{cancelAnimationFrame(frame);until=performance.now()+500;frame=requestAnimationFrame(run);};
+  const refresh=()=>{cancelAnimationFrame(frame);until=performance.now()+1450;frame=requestAnimationFrame(run);};
   const resize=new ResizeObserver(refresh);resize.observe(host);
   const mutation=new MutationObserver(refresh);mutation.observe(host,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-pressed']});
   window.addEventListener('resize',refresh);run();
@@ -71,7 +60,7 @@ export function Stage({
   back?: boolean;
   label: string;
 }) {
-  const [dark, set] = useState(false);
+  const [dark, set] = useState(()=>{try{return localStorage.getItem("assessment-theme")==="dark"}catch{return false}});
   const surface = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -82,21 +71,6 @@ export function Stage({
   useEffect(() => {
     if (position) content.current?.focus({ preventScroll: true });
   }, [position]);
-  useLayoutEffect(()=>{
-    const node=content.current;
-    if(!node||reduce())return;
-    const sign=back?-1:1;
-    function glide(el:Element,d:number,delay:number,duration:number){
-      el.animate([{opacity:0,transform:"translate3d("+sign*d+"vw,0,0)"},{opacity:1,transform:"translate3d(0,0,0)"}],{duration,delay,easing:ease,fill:"backwards"});
-    }
-    if(position){
-      const lead=node.querySelectorAll("legend,h1,.scene-question>p,.space-y-5>div:not(.scene-question)");
-      if(!node.querySelector("section .space-y-5")) glide(node,46,135,525);
-      else lead.forEach((el,i)=>glide(el,42,145+i*45,530));
-      node.querySelectorAll(".scene-question button").forEach((el,i)=>glide(el,32,145+i*33,465));
-    }
-    node.querySelectorAll(".cs-hero>div").forEach((el,i)=>glide(el,25,90*i,640));
-  },[position,back,label]);
   useEffect(()=>{
     const root=surface.current;
 
@@ -132,30 +106,14 @@ export function Stage({
       start=null;
       if(Math.abs(dx)>65&&Math.abs(dx)>2*Math.abs(dy))navigate(dx<0?1:-1);
     };
-    let last=0,amount=0,locked=false;
-    const wheel=(e:WheelEvent)=>{
-      if(e.ctrlKey||e.metaKey||e.defaultPrevented||innerWidth<950||document.querySelector('[role="dialog"]')||(e.target as Element).closest('input,textarea,select,details'))return;
-      const dx=Math.abs(e.deltaX)>Math.abs(e.deltaY);
-      if(!dx&&document.documentElement.scrollHeight>innerHeight+4)return;
-      const now=performance.now();
-      if(now-last>180){locked=false;amount=0}
-      last=now;
-      if(locked)return;
-      amount+=(dx?e.deltaX:e.deltaY)*(e.deltaMode?24:1);
-      if(Math.abs(amount)<40)return;
-      locked=true;
-      if(amount<0&&root.querySelector('[data-scene="01"]'))return;
-      navigate(Math.sign(amount));
-    };
-    root.addEventListener("wheel",wheel,{passive:true});
     window.addEventListener("keydown",key);
     root.addEventListener("touchstart",begin,{passive:true});
     root.addEventListener("touchend",finish,{passive:true});
-    return ()=>{observer.disconnect();root.removeEventListener("wheel",wheel);window.removeEventListener("keydown",key);root.removeEventListener("touchstart",begin);root.removeEventListener("touchend",finish)};
+    return ()=>{observer.disconnect();window.removeEventListener("keydown",key);root.removeEventListener("touchstart",begin);root.removeEventListener("touchend",finish)};
   },[label]);
   return (
     <div ref={surface} className="cs" data-theme={dark ? "dark" : "light"}>
-      <div aria-hidden="true" className="v-atmos" style={{transform:'translateX('+((position||0)%5*7-14)+'vw)'}}/>
+      <div aria-hidden="true" className="v-atmos" style={{transform:'translateX(0)'}}/>
       <header className="cs-head" data-pdf-ignore="true">
         <img src="/favicon.png" alt="" />
         <div>
@@ -198,7 +156,7 @@ export function Stage({
         key={position}
         ref={content} data-scene={position?String(position).padStart(2,"0"):undefined}
         tabIndex={-1}
-        className={position ? "cs-form cs-in" : ""}
+        className={position ? "cs-form" : ""}
         style={{ "--move": back ? "-42px" : "42px" } as React.CSSProperties}
       >
         {position&&label==="Diagnóstico executivo"?<Signal step={position}/>:null}

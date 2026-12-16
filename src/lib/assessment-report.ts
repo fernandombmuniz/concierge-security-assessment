@@ -1,8 +1,9 @@
+import { refineControlReading } from './control-reading';
 import {controlPriority, controlFamily, rankedConnections} from '../../supabase/functions/_shared/contextual-priority.ts';
 import { edgeDescription, type DiagnosticConnection } from '../../supabase/functions/_shared/diagnostic-story.ts';
 import { concernContext, displayConcern } from '../../supabase/functions/_shared/concern-context.ts';
 import { buildRecommendedNextStep, type RecommendedNextStep } from '../../supabase/functions/_shared/next-step.ts';
-import { consultativeReadings, consultativeVersion } from '../../supabase/functions/_shared/consultative-engine.ts';
+import { consultativeVersion } from '../../supabase/functions/_shared/consultative-engine.ts';
 import type { AssessmentData } from '../types';
 import { scoreAssessment, type DomainKey } from '../scoring';
 import { buildPriorityPlan } from './priority-engine';
@@ -26,7 +27,6 @@ export interface AssessmentReportModel {
   controls: ReportControl[]; actions: ReportAction[];
   impact: string; concern: string;
   details: { title: string; rows: [string, string][] }[];
-  financial?: { range: [number, number]; components: { label: string; range: [number, number]; basis: string }[]; assumptions: string };
   methodology: string;
   connections?: DiagnosticConnection[];
   contextAnswers?: Record<string,unknown>;
@@ -37,8 +37,8 @@ export interface AssessmentReportModel {
 }
 export const LGPD_URL = 'https://www2.camara.leg.br/legin/fed/lei/2018/lei-13709-14-agosto-2018-787077-normaatualizada-pl.html';
 export const INCIDENT_URL = 'https://www.gov.br/anpd/pt-br/canais_atendimento/agente-de-tratamento/comunicado-de-incidente-de-seguranca-cis';
-const CIS_URL = 'https://www.cisecurity.org/controls/cis-controls-list';
-const AI_URL = 'https://www.nist.gov/publications/artificial-intelligence-risk-management-framework-generative-artificial-intelligence';
+const CIS_URL = 'https://learn.cisecurity.org/cis-controls-download-v8';
+const AI_URL = 'https://doi.org/10.6028/NIST.AI.600-1';
 export const stateLabels: Record<ControlState, string> = {
   attention: 'Ponto de atenção', confirmed: 'Controle informado', unknown: 'A confirmar', 'not-applicable': 'Não se aplica ao uso informado',
 };
@@ -106,7 +106,10 @@ function control(id: string, topic: keyof typeof topics, value: unknown, good: r
     incident: 'Preparação para responder a incidentes', 'after-hours': 'Capacidade de agir fora do expediente',
     owner: 'Responsável pela TI e pelos acionamentos',
   };
-  return { ...t, id, title: specific[id] || t.title, area: id === 'endpoint-response' ? 'Computadores' : t.area, url: t.url || CIS_URL, state: s,
+  const refs:Record<string,string>={threat:'CIS 13 · Network Monitoring and Defense', 'endpoint-response':'CIS 17 · Incident Response Management', shared:'CIS 5 · Account Management', offboarding:'CIS 6 · Access Control Management', owner:'NIST CSF 2.0 · GV.RR'};
+  const ref=refs[id]||t.reference;
+  const cisNumber=ref.match(/^CIS (\d+)/)?.[1];
+  return { ...t, reference:cisNumber?ref.replace(/^CIS /,'CIS v8 · Controle ').split(' · ').slice(0,2).join(' · '):ref.split(' · ')[0], id, title: specific[id] || t.title, area: id === 'endpoint-response' ? 'Computadores' : t.area, url: id==='owner'?'https://doi.org/10.6028/NIST.CSWP.29':cisNumber?'https://cas8.docs.cisecurity.org/en/latest/source/Controls'+cisNumber+'/':t.url || CIS_URL, state: s,
     informed: informed || `${t.title}: ${reportAnswerLabel(value)}.`,
     impact: s === 'unknown' ? `A resposta não permite confirmar este controle. ${t.impact}` : s === 'confirmed' ? `O controle foi informado como existente; falta validar a cobertura e a eficácia. ${t.impact}` : t.impact,
   };
@@ -117,7 +120,7 @@ const declaredMbps = (value:string|number) => Number(value)>0 && Number.isFinite
 const solution = (...parts: (string | undefined)[]) => parts.filter(x => x?.trim()).join(' ') || 'Solução não informada';
 const owner = 'Gestão e equipe de TI / parceiro responsável, a alinhar';
 const teamRange = (n: number) => n === 0 ? 'Não há equipe interna / não sei' : n === 1 ? '1 pessoa' : n <= 5 ? '2 a 5 pessoas' : 'Mais de 5 pessoas';
-const backupRange = (n: number) => !n ? 'Não sei informar' : n <= 100 ? 'Até 100 GB' : n <= 500 ? '100 a 500 GB' : n <= 1000 ? '500 GB a 1 TB' : n <= 5000 ? '1 a 5 TB' : 'Mais de 5 TB';
+const backupRange = (n: number) => !n ? 'Não sei informar' : n <= 100 ? 'Até 100 GB' : n <= 500 ? '100 a 500 GB' : n <= 1000 ? '500 GB a 1 TB' : n <= 2000 ? '1 a 2 TB' : `Estimativa: ${n} GB`;
 const segmentation = (n: number) => n === 0 ? 'Não sei informar' : n === 1 ? 'Não' : n === 2 ? 'Parcialmente' : 'Sim, existe segmentação clara';
 
 export function buildFullAssessmentReport(a: AssessmentData, reportContact:AssessmentReportModel['reportContact']=null): AssessmentReportModel {
@@ -171,7 +174,6 @@ export function buildFullAssessmentReport(a: AssessmentData, reportContact:Asses
     facts: [{label:'Internet',value:(a.links||[]).slice(0,a.internetLinkCount).map((l,i)=>'Link '+(i+1)+' · '+declaredMbps(l.speedMbps)).join(' / ')||'Não informado'},{ label: 'Unidades', value: knownCount(a.sites) }, { label: 'Computadores', value: knownCount(a.endpointCount || a.devices) }, { label: 'Links', value: knownCount(a.internetLinkCount) }, { label: 'Frentes', value: '4' }],
     controls, actions: prioritizedControls(controls,a.mainConcern,a as unknown as Record<string,unknown>,'full').some(c=>c.state==='attention'||c.state==='unknown') ? prioritizedControls(controls,a.mainConcern,a as unknown as Record<string,unknown>,'full').filter(c=>c.state==='attention'||c.state==='unknown').slice(0,3).map(c=>controlAction(c)) : reportActions,
     impact: buildImpactContext(a), concern: displayConcern(a.mainConcern) || 'Preocupação principal não informada', details,
-    financial: { range: r.impactRange, components: [{ label: 'Produtividade', range: r.impactComponents.productivity, basis: `${r.impactAssumptions.affectedPeople} pessoas afetadas × ${r.impactAssumptions.hours} horas × R$ 35 a R$ 65 por pessoa/hora.` }, { label: 'Recuperação técnica', range: r.impactComponents.technical, basis: !a.operationalImpact || a.operationalImpact === 'unknown' ? 'Impacto não confirmado: referência fixa do modelo entre R$ 2.000 e R$ 6.000.' : `Mínimo: R$ 3.000 + R$ 600 por servidor + R$ 25 por computador. Máximo: R$ 8.000 + R$ 1.800 por servidor + R$ 85 por computador. Base: ${Math.max(0, a.servers || 0)} servidores e ${Math.min(300, Math.max(a.endpointCount || 0, a.devices || 0))} computadores, limitada a 300.` }, { label: 'Interrupção operacional', range: r.impactComponents.disruption, basis: !a.operationalImpact || a.operationalImpact === 'unknown' ? `Impacto não confirmado: referência de ${a.sensitiveData === 'yes' || a.criticalSystems.length > 0 ? 'R$ 2.500 a R$ 7.000, pelo contexto declarado de dados ou sistemas críticos' : 'R$ 1.000 a R$ 4.000'}.` : `Base de ${a.sensitiveData === 'yes' || a.criticalSystems.length > 0 || a.operationalImpact === 'major' || a.operationalImpact === 'halt' ? 'R$ 4.500 a R$ 14.000' : 'R$ 1.800 a R$ 6.500'}, pelo contexto informado. Multiplicador por impacto: ${a.operationalImpact === 'low' ? '0,75' : a.operationalImpact === 'partial' ? '1' : a.operationalImpact === 'major' ? '1,35' : '1,7'}.` }], assumptions: `${r.impactAssumptions.people} pessoas de referência; ${r.impactAssumptions.affectedPeople} afetadas; ${r.impactAssumptions.hours} horas de parada simulada; produtividade entre R$ 35 e R$ 65 por pessoa/hora. Tempo e pessoas são premissas do modelo, sujeitas à validação. Componentes arredondados à centena mais próxima. Recuperação técnica e interrupção usam faixas paramétricas da metodologia atual; não são cotações nem faturamento perdido apurado.` },
     methodology: `Metodologia ${r.methodologyVersion}. A nota ponderada e as quatro frentes preservam o cálculo atual do Assessment. A distribuição abaixo descreve ${controls.length} respostas selecionadas e não recalcula a nota. Respostas desconhecidas recebem o tratamento previsto na metodologia; não comprovam ausência de controle.`,
   };
 }
@@ -233,10 +235,7 @@ export function buildExecutiveAssessmentReport(a: ExecutiveReportAnswers, r: Exe
 }
 
 function applyConsultativeControls(controls: ReportControl[], answers: Record<string,unknown>, mode:'full'|'executive') {
-  for(const rule of consultativeReadings(answers, mode)) for(const id of rule.controlIds) {
-    const c=controls.find(item=>item.id===id);
-    if(c && c.state!=='unknown' && c.state!=='not-applicable') {c.impact=rule.interpretation;c.action=rule.action;c.evidence=rule.evidence;}
-  }
+  for(const c of controls) refineControlReading(c, answers, mode);
 }
 
 export function prioritizedControls(controls:ReportControl[], concern:unknown, answers:Record<string,unknown>={}, mode:'executive'|'full'='full'){

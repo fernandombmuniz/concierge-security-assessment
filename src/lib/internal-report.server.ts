@@ -1371,49 +1371,6 @@ export function buildInternalReport(
       )}
 
       ${section(
-        "Cenário financeiro ilustrativo",
-        table([
-          [
-            "Faixa calculada",
-            `${money(
-              r.impactRange[0],
-            )} a ${money(
-              r.impactRange[1],
-            )}`,
-          ],
-
-          [
-            "Pessoas consideradas",
-            r.impactAssumptions
-              .affectedPeople,
-          ],
-
-          [
-            "Duração utilizada",
-            `${r.impactAssumptions.hours}h`,
-          ],
-
-          [
-            "Impacto operacional",
-            r.impactAssumptions
-              .operationalImpact,
-          ],
-        ]),
-      )}
-
-      <p style="
-        margin:8px 0 0;
-        font-size:11px;
-        line-height:1.55;
-        color:#94a3b8;
-      ">
-        ${esc(
-          r.impactAssumptions
-            .disclaimer,
-        )}
-      </p>
-
-      ${section(
         "Metodologia e registro",
         table([
           [

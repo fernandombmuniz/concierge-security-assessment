@@ -1,3 +1,5 @@
+import { AssessmentJourney } from '../components/AssessmentJourney';
+import { downloadFullAssessmentReport } from '../lib/executive-report-download';
 import { Stage } from '../components/Stage';
 import InternalBriefingButton from '../components/InternalBriefingButton';
 import { useReportContact } from '../lib/report-contact';
@@ -524,64 +526,13 @@ export default function ClientResults() {
     );
   };
 
-  const handleDownloadReport =
-    async () => {
-      if (isPdfGenerating) {
-        return;
-      }
-
-      setIsPdfGenerating(true);
-      setPdfMode(true);
-
-      try {
-        await new Promise(
-          (resolve) =>
-            window.setTimeout(
-              resolve,
-              160,
-            ),
-        );
-
-        const reportRoot =
-          document.querySelector<HTMLElement>(
-            '[data-assessment-report="true"]',
-          );
-
-        if (!reportRoot) {
-          throw new Error(
-            'Área do relatório não encontrada.',
-          );
-        }
-
-        const companyName =
-          resultState.data.companyName?.trim() ||
-          'empresa';
-
-        await generateAssessmentPdf(
-          reportRoot,
-          {
-            companyName,
-
-            fileName:
-              `concierge-security-assessment-${sanitizePdfFileName(
-                companyName,
-              )}.pdf`,
-          },
-        );
-      } catch (error) {
-        console.error(
-          'Falha ao gerar PDF do assessment:',
-          error,
-        );
-
-        alert(
-          'Não foi possível gerar o PDF neste momento. Tente novamente em alguns instantes.',
-        );
-      } finally {
-        setPdfMode(false);
-        setIsPdfGenerating(false);
-      }
-    };
+  const handleDownloadReport = async () => {
+    if(isPdfGenerating)return;
+    setIsPdfGenerating(true);
+    try{await downloadFullAssessmentReport(buildFullAssessmentReport(resultState.data,contactState.contact));}
+    catch(error){console.error("Falha ao gerar PDF",error);alert("Não foi possível gerar o PDF. Tente novamente.");}
+    finally{setIsPdfGenerating(false);}
+  };
 
   if (
     isInternalReportLoading
@@ -991,25 +942,6 @@ export default function ClientResults() {
         ]
       : null;
 
-  const impactContext =
-    buildImpactContext(
-      draftData,
-    );
-
-  const impactLow =
-    Number.isFinite(
-      r.impactRange[0],
-    )
-      ? r.impactRange[0]
-      : 0;
-
-  const impactHigh =
-    Number.isFinite(
-      r.impactRange[1],
-    )
-      ? r.impactRange[1]
-      : 0;
-
   const environmentFacts = [
     (draftData.endpointCount || draftData.devices) > 0
       ? `${draftData.endpointCount || draftData.devices} computadores/notebooks`
@@ -1091,7 +1023,7 @@ export default function ClientResults() {
         className="v-report relative z-10 mx-auto"
         data-assessment-report="true"
       >
-        <ClientHeader />
+
 
         {showSuccess&&resultState.fromSubmission&&mailPending&&
           <div className="v-status" role="status">Diagnóstico salvo. O envio à Concierge ainda não foi confirmado. Seu PDF está disponível.
@@ -1120,53 +1052,7 @@ export default function ClientResults() {
             </div>
           )}
 
-        <nav id="result-chapter-top" className="result-index" aria-label="Capítulos do diagnóstico" data-pdf-ignore="true">
-          {resultChapters.map(chapter => (
-            <button key={chapter.key} type="button"
-              aria-current={activeChapter === chapter.key ? 'step' : undefined}
-              onClick={() => goToChapter(chapter.key)}>{chapter.label}</button>
-          ))}
-        </nav>
-
-        <div className="v-tools mb-5 flex justify-end" data-pdf-ignore="true">
-          <InternalBriefingButton token={internalReportToken}/><button type="button" onClick={handleDownloadReport} disabled={isPdfGenerating || contactState.loading} className="inline-flex items-center gap-2 rounded-xl border border-teal-500/25 bg-teal-500/10 px-5 py-3 text-sm font-semibold text-teal-200 disabled:opacity-60">
-            {isPdfGenerating ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
-            {isPdfGenerating ? 'Gerando PDF...' : 'Baixar relatório completo'}
-          </button>
-        </div>
-        <AssessmentLuminaReport model={buildFullAssessmentReport(draftData, contactState.contact)} chapter={activeChapter} all={pdfMode} />
-
-        {!pdfMode && (
-          <section className="result-next v12-next" data-pdf-ignore="true">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="max-w-3xl">
-                <div className="text-[10px] font-bold uppercase tracking-[.18em] text-cyan-300">
-                  {activeChapter === 'actions' ? 'Fim da leitura' : 'Continue a leitura'}
-                </div>
-                <h4 className="mt-1.5 text-lg font-bold text-white">
-                  {chapterBridgeCopy[activeChapter].title}
-                </h4>
-                <p className="mt-1.5 text-sm leading-6 text-slate-400">
-                  {chapterBridgeCopy[activeChapter].description}
-                </p>
-              </div>
-
-              {activeChapter !== 'actions' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const index = resultChapters.findIndex((chapter) => chapter.key === activeChapter);
-                    if (index < resultChapters.length - 1) goToChapter(resultChapters[index + 1].key);
-                  }}
-                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-teal-500"
-                >
-                  {({overview:'Entender o impacto',impact:'Conhecer as prioridades',findings:'Explorar minha operação',details:'Ver próximos passos',actions:'Próxima conversa'} as const)[activeChapter]}
-                  <ArrowRight size={17} />
-                </button>
-              )}
-            </div>
-          </section>
-        )}
+        <AssessmentJourney model={buildFullAssessmentReport(draftData, contactState.contact)} onDownload={handleDownloadReport} busy={isPdfGenerating} disabled={contactState.loading} extra={<><InternalBriefingButton token={internalReportToken}/><a className="v15-quiet-link" href="/">Início</a></>}/>
 
 
       </div>
@@ -1433,161 +1319,6 @@ export default function ClientResults() {
         </div>
       )}
 
-      {/* MODAL IMPACTO */}
-      {isFaixaModalOpen && (
-        <div
-          onMouseDown={(event) => {
-            if (
-              event.target ===
-              event.currentTarget
-            ) {
-              setIsFaixaModalOpen(
-                false,
-              );
-            }
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
-        >
-          <div className="glass-card relative max-h-[85vh] w-full max-w-2xl overflow-y-auto p-6 md:p-8">
-            <button
-              onClick={() =>
-                setIsFaixaModalOpen(
-                  false,
-                )
-              }
-              className="absolute right-4 top-4 text-slate-500 transition hover:text-white"
-            >
-              <X size={20} />
-            </button>
-
-            <h3 className="text-xl font-bold text-white">
-              Como estimamos o cenário de indisponibilidade
-            </h3>
-
-            <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              A simulação transforma as
-              informações fornecidas em uma
-              ordem de grandeza operacional.
-              Ela não tenta prever exatamente
-              quanto um incidente custaria.
-            </p>
-
-            <div className="mt-6 space-y-5 text-sm text-slate-300">
-              <div>
-                <h4 className="font-semibold text-slate-200">
-                  1. Pessoas potencialmente afetadas
-                </h4>
-
-                <p className="mt-1 text-sm leading-relaxed text-slate-400">
-                  Referência de pessoas
-                  consideradas:{' '}
-                  <b className="text-slate-200">
-                    {
-                      r
-                        .impactAssumptions
-                        .affectedPeople
-                    }
-                  </b>
-                  .
-                </p>
-
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                  A proporção varia conforme
-                  a resposta sobre quanto da
-                  empresa ficaria parada.
-                </p>
-              </div>
-
-              <div>
-                <h4 className="font-semibold text-slate-200">
-                  2. Duração da interrupção
-                </h4>
-
-                <p className="mt-1 text-sm leading-relaxed text-slate-400">
-                  A simulação utilizou{' '}
-                  <b className="text-slate-200">
-                    {
-                      r
-                        .impactAssumptions
-                        .hours
-                    }
-                    h
-                  </b>{' '}
-                  como cenário de referência.
-                </p>
-              </div>
-
-              <div>
-                <h4 className="font-semibold text-slate-200">
-                  3. Recuperação técnica
-                </h4>
-
-                <p className="mt-1 text-sm leading-relaxed text-slate-400">
-                  Consideramos uma faixa de{' '}
-                  <b className="text-slate-200">
-                    {money(
-                      r
-                        .impactComponents
-                        .technical[0],
-                    )}
-                  </b>{' '}
-                  a{' '}
-                  <b className="text-slate-200">
-                    {money(
-                      r
-                        .impactComponents
-                        .technical[1],
-                    )}
-                  </b>{' '}
-                  para esforço técnico e
-                  recuperação no cenário
-                  ilustrativo.
-                </p>
-              </div>
-
-              <div>
-                <h4 className="font-semibold text-slate-200">
-                  4. Impacto operacional adicional
-                </h4>
-
-                <p className="mt-1 text-sm leading-relaxed text-slate-400">
-                  Além das horas paradas,
-                  também consideramos uma
-                  faixa para impactos como
-                  suporte emergencial,
-                  indisponibilidade de
-                  sistemas e esforço
-                  operacional extraordinário.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-cyan-900/20 bg-cyan-950/5 p-4">
-                <div className="font-semibold text-cyan-300">
-                  Resultado ilustrativo
-                </div>
-
-                <div className="mt-2 text-xl font-bold text-white">
-                  {money(
-                    impactLow,
-                  )}{' '}
-                  a{' '}
-                  {money(
-                    impactHigh,
-                  )}
-                </div>
-              </div>
-
-              <p className="border-t border-slate-800 pt-4 text-xs leading-relaxed text-slate-500">
-                {
-                  r
-                    .impactAssumptions
-                    .disclaimer
-                }
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
     </Stage>
   );
 }

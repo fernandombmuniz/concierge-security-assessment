@@ -29,7 +29,7 @@ import { loadSession } from '../lib/assessment-session';
 
 const input =
   'w-full rounded-xl border border-slate-700/80 bg-[#050d1b]/85 px-4 py-3.5 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/10';
-const select = input;
+
 
 const Card = ({ children }: { children: ReactNode }) => (
   <div className="rounded-[26px] border border-cyan-300/[0.10] bg-[#081426]/78 p-5 shadow-[0_20px_65px_rgba(0,0,0,.24)] backdrop-blur-md md:p-7">
@@ -93,7 +93,7 @@ const ChoiceGrid = ({ children, cols = 2 }: { children: ReactNode; cols?: 2 | 3 
 );
 
 const backupBucket = (n: number) =>
-  !n ? 0 : n <= 100 ? 50 : n <= 500 ? 300 : n <= 1000 ? 750 : n <= 5000 ? 3000 : 7500;
+  !n ? 0 : n <= 100 ? 50 : n <= 500 ? 300 : n <= 1000 ? 750 : n <= 2000 ? 1500 : 3000;
 
 export default function AssessmentForm() {
   const nav = useNavigate();
@@ -103,6 +103,7 @@ export default function AssessmentForm() {
     return saved ? Math.min(4, Math.max(0, parseInt(saved, 10) || 0)) : 0;
   });
   const [a, setA] = useState<AssessmentData>(() => loadDraft());
+  const [customVolume, setCustomVolume] = useState(() => a.backupVolumeGb > 2000);
   const [part,setPart]=useState(0);
   const [parts,resize]=useState(1);
   const active=Math.min(part,parts-1);
@@ -258,12 +259,12 @@ export default function AssessmentForm() {
   }, [step, panel,part]);
 
   useEffect(()=>{if(part>=parts&&part!==100)setPart(parts-1)},[parts,part]);
-  const canAdvancePanel =
+  const canAdvancePanel = (step !== 3 || panel !== 1 || !customVolume || a.backupVolumeGb > 2000) && (
     step !== 0 ||
     panel === 2 ||
     (panel === 0
       ? Boolean(a.companyName.trim() && a.contactName.trim() && a.contactEmail.trim())
-      : Boolean((a.endpointCount || a.devices) > 0 && a.sites > 0));
+      : Boolean((a.endpointCount || a.devices) > 0 && a.sites > 0)));
 
   const [back,direction]=useState(false);
   const goBack = () => {direction(true);
@@ -298,7 +299,7 @@ export default function AssessmentForm() {
   };
 
   if (!accessReady) {
-    return <main className="min-h-screen bg-[#07101f]" />;
+    return <Stage label="Diagnóstico completo"><div role="status" className="v13-loading">Preparando seu diagnóstico…</div></Stage>;
   }
 
 return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step).reduce<number>((a,b)=>a+b,0)+panel+1} total={panelCounts.reduce<number>((x,y)=>x+y,0)} back={back}><Part.Provider value={{index:part,resize}}><Card>
@@ -381,7 +382,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
 </Section>}{panel===1&&<Section eyebrow="Proteção da rede" title="O que controla o tráfego?">              {edgeEquipment(a as unknown as Record<string,unknown>).includes('firewall')&&<Field label="Qual tipo de firewall é utilizado?">
                 <ChoiceGrid>{([['utm','Firewall open source, como pfSense ou OPNsense'],['ngfw','Firewall corporativo, como Fortinet, SonicWall ou Sophos'],['managed_ngfw','Firewall com gestão especializada'],['unknown','Não sei informar']] as Array<[AssessmentData['firewallLevel'],string]>).map(([value,label])=><Choice key={value} selected={a.firewallLevel===value} onClick={()=>setFirewallLevel(value)}>{label}</Choice>)}</ChoiceGrid>
               </Field>}
-              <Field label="Há prevenção de ameaças ativa na proteção da rede?" help="Por exemplo, inspeção ou bloqueio de ameaças além das regras de conexão."><ChoiceGrid>{([['yes','Sim'],['partial','Em parte'],['no','Não'],['unknown','Não sei informar']] as const).map(([value,label])=><Choice key={value} selected={a.firewallThreatPrevention===value} onClick={()=>set('firewallThreatPrevention',value)}>{label}</Choice>)}</ChoiceGrid></Field>
+              <Field label="Há prevenção de ameaças ativa na proteção da rede?" help="Por exemplo, inspeção ou bloqueio de ameaças além das regras de conexão."><ChoiceGrid>{([['yes','Sim'],['partial','A prevenção existe, mas não cobre toda a rede'],['no','Não'],['unknown','Não sei informar']] as const).map(([value,label])=><Choice key={value} selected={a.firewallThreatPrevention===value} onClick={()=>set('firewallThreatPrevention',value)}>{label}</Choice>)}</ChoiceGrid></Field>
 
               <Field label="Marca / modelo dos equipamentos, se souber" help="Opcional. Se houver mais de um, indique qual modelo corresponde a cada equipamento.">
                 <input className={input} value={a.firewallModel} onChange={(e) => set('firewallModel', e.target.value)} placeholder="Opcional" />
@@ -470,7 +471,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                 <ChoiceGrid>
                   {[
                     ['yes', 'Sim, existe segmentação clara'],
-                    ['partial', 'Parcialmente'],
+                    ['partial', 'Apenas alguns segmentos da rede estão separados'],
                     ['no', 'Não'],
                     ['unknown', 'Não sei informar'],
                   ].map(([value, label]) => {
@@ -581,14 +582,14 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
         {step === 3 && (<>
           {panel===0&&<Section eyebrow="Continuidade" title="Se algo der errado, quão preparada está a recuperação?" description="Backup só ganha maturidade quando há responsabilidade, separação e recuperação validada.">
             <Field label="Onde ficam os dados mais importantes da empresa?">
-              <select className={select} value={a.dataLocation} onChange={(e) => set('dataLocation', e.target.value as AssessmentData['dataLocation'])}>
-                <option value="unknown">Não sei informar</option>
-                <option value="corporate_central">Ambiente corporativo centralizado</option>
-                <option value="saas_only">Principalmente em aplicações/SaaS na nuvem</option>
-                <option value="mixed">Distribuídos entre nuvem, servidores e computadores</option>
-                <option value="endpoints">Principalmente nos computadores</option>
-                <option value="personal_cloud">Há dados em contas ou locais não administrados pela empresa</option>
-              </select>
+              <ChoiceGrid>{([
+                ['unknown','Não sei informar'],
+                ['corporate_central','Ambiente corporativo centralizado'],
+                ['saas_only','Principalmente em aplicações/SaaS na nuvem'],
+                ['mixed','Distribuídos entre nuvem, servidores e computadores'],
+                ['endpoints','Principalmente nos computadores'],
+                ['personal_cloud','Há dados em contas ou locais não administrados pela empresa'],
+              ] as Array<[AssessmentData['dataLocation'],string]>).map(([value,label]) => <Choice key={value} selected={a.dataLocation===value} onClick={()=>set('dataLocation',value)}>{label}</Choice>)}</ChoiceGrid>
             </Field>
 
             <Field label="Como as cópias de segurança funcionam hoje?">
@@ -614,12 +615,14 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                   [50, 'Até 100 GB'],
                   [300, '100 a 500 GB'],
                   [750, '500 GB a 1 TB'],
-                  [3000, '1 a 5 TB'],
-                  [7500, 'Mais de 5 TB'],
+                  [1500, '1 a 2 TB'],
+                  [3000, 'Acima de 2 TB'],
                 ] as Array<[number, string]>).map(([value, label]) => (
-                  <Choice key={String(value)} selected={backupBucket(a.backupVolumeGb) === value} onClick={() => set('backupVolumeGb', value)}>{label}</Choice>
+                  <Choice key={String(value)} selected={value===3000 ? customVolume : !customVolume && backupBucket(a.backupVolumeGb) === value} onClick={() => {setCustomVolume(value===3000); set('backupVolumeGb', value===3000 ? (a.backupVolumeGb>2000?a.backupVolumeGb:0) : value);}}>{label}</Choice>
                 ))}
-              </ChoiceGrid>
+              </ChoiceGrid> 
+              {customVolume && <div className="v13-volume"><label htmlFor="v13-volume">Estimativa em GB (1 TB ≈ 1.000 GB)</label><input id="v13-volume" className={input} type="number" min={2001} step={1} value={a.backupVolumeGb || ''} onChange={e=>set('backupVolumeGb', Math.max(0,Math.round(Number(e.target.value)||0)))}/><small>Informe um valor acima de 2.000 GB. Referência inicial, não dimensionamento definitivo.</small></div>}
+
             </Field>
 
             <Field label="Por quanto tempo a empresa tolera ficar sem os sistemas ou dados principais?">

@@ -3,7 +3,7 @@ import LandingPage from "@/pages/LandingPage";
 
 const title = "Concierge Security Assessment | Diagnóstico de Segurança";
 const description =
-  "Avaliação inicial da postura de segurança da sua empresa: rede, dispositivos, continuidade e acessos em 6 a 8 minutos.";
+  "Avaliação inicial da postura de segurança da sua empresa: diagnóstico executivo de 2 minutos ou completo de 5 minutos.";
 
 export const Route = createFileRoute("/")({
   head: () => ({

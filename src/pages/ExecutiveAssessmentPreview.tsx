@@ -1,3 +1,4 @@
+import { AssessmentJourney } from '../components/AssessmentJourney';
 import { Stage, Intro, moveStep } from "../components/Stage";
 import InternalBriefingButton from "../components/InternalBriefingButton";
 import { useReportContact } from "../lib/report-contact";
@@ -853,33 +854,6 @@ export default function ExecutiveAssessmentPreview() {
       <main>
         <Stage label="Resultado executivo">
           <div className="v-report relative z-10 mx-auto">
-            <div className="v-tools flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-300/[0.10] bg-[#081426]/62 px-4 py-3 backdrop-blur-md">
-              <div className="flex flex-wrap gap-2" data-pdf-ignore="true">
-                <InternalBriefingButton token={internalReportToken} />
-                <button
-                  type="button"
-                  onClick={handleDownloadReport}
-                  disabled={isPdfGenerating || contactState.loading}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-teal-500/25 bg-teal-500/10 px-4 py-2.5 text-sm font-semibold text-teal-200 transition hover:bg-teal-500/15 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isPdfGenerating ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : (
-                    <Download size={16} />
-                  )}
-                  {isPdfGenerating ? "Gerando PDF..." : "Baixar relatório"}
-                </button>
-                <button
-                  type="button"
-                  onClick={reset}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/50 px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:border-slate-700 hover:text-white"
-                >
-                  <RotateCcw size={16} />
-                  Refazer diagnóstico
-                </button>
-              </div>
-            </div>
-
             {remoteStatus && (
               <div
                 className="v-status mt-4 rounded-xl border border-teal-500/20 bg-teal-500/[0.05] px-4 py-3 text-xs text-teal-200"
@@ -901,60 +875,7 @@ export default function ExecutiveAssessmentPreview() {
               </div>
             )}
 
-        <nav id="executive-result-chapter-top" className="result-index" aria-label="Capítulos do diagnóstico" data-pdf-ignore="true">
-          {executiveResultChapters.map(chapter => (
-            <button key={chapter.key} type="button"
-              aria-current={activeResultChapter === chapter.key ? 'step' : undefined}
-              onClick={() => goToResultChapter(chapter.key)}>{chapter.label}</button>
-          ))}
-        </nav>
-
-            <div data-executive-report="true">
-              <AssessmentLuminaReport
-                model={buildExecutiveAssessmentReport(answers, result, contactState.contact)}
-                chapter={activeResultChapter}
-                all={pdfMode}
-              />
-            </div>
-
-            {!pdfMode &&
-              (() => {
-                const transitionCopy = executiveTransitionCopy(nextChapter?.key);
-                return (
-                  <div className="result-next v12-next" data-pdf-ignore="true">
-                    <div className="rounded-2xl border border-cyan-500/18 bg-gradient-to-r from-cyan-500/[0.07] to-teal-500/[0.035] p-5 md:p-6">
-                      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-cyan-300">
-                            {nextChapter ? "Continue a leitura" : "Fim da leitura"}
-                          </p>
-                          <h3 className="mt-2 text-lg font-bold text-white">
-                            {transitionCopy.title}
-                          </h3>
-                          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-                            {transitionCopy.body}
-                          </p>
-                        </div>
-                        {nextChapter && (
-                          <button
-                            type="button"
-                            onClick={() => goToResultChapter(nextChapter.key)}
-                            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-teal-500 px-5 py-3 text-sm font-bold text-slate-950 transition hover:brightness-110"
-                          >
-                            {({overview:'Entender o impacto',impact:'Conhecer as prioridades',findings:'Ver evidências',details:'Ver próximos passos',actions:'Próxima conversa'} as const)[activeResultChapter]}
-                            <ArrowRight size={17} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-            <p className="mt-6 text-center text-xs leading-5 text-slate-600">
-              Diagnóstico executivo inicial baseado nas informações fornecidas. A validação técnica
-              detalhada acontece na próxima conversa.
-            </p>
+            <AssessmentJourney model={buildExecutiveAssessmentReport(answers,result,contactState.contact)} onDownload={handleDownloadReport} busy={isPdfGenerating} disabled={contactState.loading} extra={<><InternalBriefingButton token={internalReportToken}/><button type="button" className="v15-quiet-link" onClick={reset}><RotateCcw size={17}/> Refazer diagnóstico</button></>}/>
           </div>
         </Stage>
       </main>
