@@ -36,8 +36,10 @@ async function run(){
   const html=renderToStaticMarkup(React.createElement(DecisionPages,{m:model}));
   assert.equal((html.match(/data-pdf-page="true"/g)||[]).length,mode==='executive'?4:6);
   assert.ok(!html.includes('undefined')&&!html.includes('NaN'));
+  assert.ok(!/Referência ilustrativa de parada|Faixa financeira|R\$\s*14[. ]?000/i.test(html));
   const email=buildInternalNotificationEmail({executive:mode==='executive',answers:a as unknown as Record<string,unknown>,calculated:r as unknown as Record<string,unknown>,assessment:{company_name:model.company,overall_score:model.score},manager:{name:'Executivo fictício',email:corporate},testRecipient:test,reportUrl:'https://example.com/?internalReport=TOKEN',briefingUrl:'https://example.com/?briefingInterno=TOKEN'});
   assert.ok(email.html.includes('Baixar briefing interno em PDF')&&email.html.includes(test)&&email.html.includes('Registro das respostas por etapa'));
+  assert.ok(!/Referência ilustrativa de parada|Faixa financeira|R\$\s*14[. ]?000/i.test(email.html));
   if(scenario==='established')assert.ok(email.html.includes('Não foram identificados pontos de atenção'));
   const handoff=buildExperienceHandoff(a as unknown as Record<string,unknown>,mode);
   assert.equal(handoff.topology.state,'not-collected');

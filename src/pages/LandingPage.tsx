@@ -9,7 +9,7 @@ import {
   saveSession,
 } from '../lib/assessment-session';
 import { clearPreviousRespondentState } from '../storage';
-import { Stage, Intro } from '../components/Stage';
+import { Stage, Intro, moveStep } from '../components/Stage';
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -71,10 +71,10 @@ export default function LandingPage() {
     }
   };
 
-  if(entryReady&&!chosen)return <Intro choose={()=>setChosen(true)}/>;
+  if(entryReady&&!chosen)return <Intro choose={()=>moveStep(false,()=>setChosen(true))}/>;
   return <Stage label="Diagnóstico completo">
     {!entryReady ? <div role="status" className="v13-loading">Preparando seu diagnóstico…</div> : <div className="v13-intro">
-      <div><button type="button" className="v13-privacy" onClick={()=>setChosen(false)}>← Escolher outro diagnóstico</button><small>Diagnóstico técnico · 5 minutos</small><h1>Entenda como os principais controles de segurança funcionam na prática.</h1><p>Uma avaliação de rede, computadores, continuidade, acessos e capacidade de resposta, voltada para profissionais de TI.</p></div>
+      <div><button type="button" className="v13-privacy" onClick={()=>moveStep(true,()=>setChosen(false))}>← Escolher outro diagnóstico</button><small>Diagnóstico técnico · 5 minutos</small><h1>Entenda como os principais controles de segurança funcionam na prática.</h1><p>Uma avaliação de rede, computadores, continuidade, acessos e capacidade de resposta, voltada para profissionais de TI.</p></div>
       <div><h2>Ao final, você recebe</h2><ul>{['Visão consolidada dos controles e da operação','Pontos que merecem validação técnica','Próximos passos para fortalecer a proteção','Relatório personalizado para compartilhar'].map(item=><li key={item}><CheckCircle2 size={19}/>{item}</li>)}</ul>
       <label className="v13-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>Li e estou ciente de que as informações serão usadas para gerar este diagnóstico e apoiar o acompanhamento comercial. Evite informar senhas, documentos pessoais ou dados sensíveis.</span></label>
       <button type="button" className="v13-privacy" onClick={()=>setPrivacyOpen(v=>!v)} aria-expanded={privacyOpen}>Ver detalhes sobre privacidade <ChevronDown size={17}/></button>

@@ -1,0 +1,55 @@
+/* Concierge Experience V33.4: one opaque outgoing viewport, one lateral
+   incoming mask. The layout, theme and navigation stay in their own flow. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  html[data-assessment-transition] body * {
+    view-transition-name: none !important;
+  }
+  html[data-assessment-transition]::view-transition {
+    pointer-events: none;
+  }
+  html[data-assessment-transition]::view-transition-group(root) {
+    animation: none !important;
+  }
+  html[data-assessment-transition]::view-transition-image-pair(root) {
+    isolation: isolate;
+  }
+  html[data-assessment-transition]::view-transition-old(root) {
+    z-index: 1;
+    animation: none !important;
+    opacity: 1;
+    mix-blend-mode: normal;
+    transform: none;
+    clip-path: none;
+  }
+  html[data-assessment-transition]::view-transition-new(root) {
+    z-index: 2;
+    opacity: 1;
+    mix-blend-mode: normal;
+    transform: none;
+    animation: assessment-mask-forward 1120ms cubic-bezier(.32,.62,.28,1) both !important;
+  }
+  html[data-assessment-transition="back"]::view-transition-new(root) {
+    animation-name: assessment-mask-backward !important;
+  }
+
+  /* No secondary entrance between the two snapshots. Keep the existing
+     graph/selection effects outside chapter or question navigation. */
+  html[data-assessment-transition] .cs :is(
+    .cs-hero h1,.cs-hero h1 em,.cs-hero p,.cs-path > a,.cs-path > button,
+    .cs-links,.cs-form,.v13-completion,.v15-reveal,.v15-check-path
+  ) {
+    animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
+  }
+  html[data-assessment-transition] .cs .cs-track :is(div,i) {
+    transition: none !important;
+  }
+}
+@keyframes assessment-mask-forward {
+  from { clip-path: inset(0 0 0 100%); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes assessment-mask-backward {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}

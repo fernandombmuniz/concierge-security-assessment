@@ -1,20 +1,10 @@
 import { useState, useLayoutEffect, useEffect, useRef, type ReactNode } from "react";
 import { Moon, Sun, ArrowRight } from "lucide-react";
 import "./stage.css";
-import { flushSync } from "react-dom";
+import { moveAssessmentScene } from '../lib/assessment-motion';
 
-const ease="cubic-bezier(.19,.82,.21,1)";
-const reduce=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
-export function moveStep(back:boolean,update:()=>void){
-  flushSync(update);
-  if(reduce())return;
-  const panel=document.querySelector<HTMLElement>(".cs-form");
-  if(!panel)return;
-  // Animate one content region; never duplicate the whole form or hide its navigation.
-  const target=panel.querySelector<HTMLElement>(".v-part:not([hidden]),.scene-question,.v-environment,.v-technical,.space-y-5");
-  if(!target)return;
-  target.getAnimations().forEach(a=>a.cancel());
-  target.animate([{opacity:.78,transform:"translateX("+(back?-64:64)+"px)"},{opacity:1,transform:"translateX(0)"}],{duration:1350,easing:"cubic-bezier(.25,.6,.25,1)"});
+export function moveStep(back: boolean, update: () => void) {
+  moveAssessmentScene(back, update, true);
 }
 
 function Signal({step}:{step:number}){
@@ -68,7 +58,7 @@ export function Stage({
       set(localStorage.getItem("assessment-theme") === "dark");
     } catch {}
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (position) content.current?.focus({ preventScroll: true });
   }, [position]);
   useEffect(()=>{
@@ -87,7 +77,6 @@ export function Stage({
       const index=chapters.findIndex(button=>button.hasAttribute("aria-current"));
       const button=index>=0?chapters[index+delta]:root.querySelector<HTMLButtonElement>(delta>0?"[data-forward]":"[data-back]");
       if(!button||button.disabled)return;
-      root.style.setProperty("--scene-direction",delta>0?"36px":"-36px");
       button.click();
       if(index>=0)button.focus({preventScroll:true});
     };

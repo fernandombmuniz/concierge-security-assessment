@@ -581,7 +581,7 @@ export default function ExecutiveAssessmentPreview() {
     if (!privacyAcknowledged || isStartingRemote) return;
 
     if (remoteSession) {
-      setStarted(true);
+      moveStep(false,()=>setStarted(true));
       return;
     }
 
@@ -875,7 +875,7 @@ export default function ExecutiveAssessmentPreview() {
               </div>
             )}
 
-            <AssessmentJourney model={buildExecutiveAssessmentReport(answers,result,contactState.contact)} onDownload={handleDownloadReport} busy={isPdfGenerating} disabled={contactState.loading} extra={<><InternalBriefingButton token={internalReportToken}/><button type="button" className="v15-quiet-link" onClick={reset}><RotateCcw size={17}/> Refazer diagnóstico</button></>}/>
+            <AssessmentJourney model={buildExecutiveAssessmentReport(answers,result,contactState.contact)} onDownload={handleDownloadReport} busy={isPdfGenerating} disabled={contactState.loading} extra={<><InternalBriefingButton token={internalReportToken}/><button type="button" className="v15-quiet-link" onClick={()=>moveStep(true,reset)}><RotateCcw size={17}/> Refazer diagnóstico</button></>}/>
           </div>
         </Stage>
       </main>
@@ -1255,7 +1255,7 @@ export default function ExecutiveAssessmentPreview() {
         <div className="v12-form-nav relative flex items-center justify-between gap-3 border-t border-cyan-300/[0.10] bg-[#061121]/35 px-6 py-5 md:px-8">
           <button
             type="button"
-            data-back onClick={() => step===0 ? setStarted(false) : moveStep(true,()=>{
+            data-back onClick={() => step===0 ? moveStep(true,()=>setStarted(false)) : moveStep(true,()=>{
               direction(true);
               setStep(current=>current-1);
             })}

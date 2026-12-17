@@ -7,6 +7,7 @@ import { insight } from '../lib/decision-reading';
 import { controlOutcome, controlDecision } from '../lib/control-reading';
 import { diagnosticEditorial } from '../../supabase/functions/_shared/diagnostic-editorial';
 import './assessment-journey.css';
+import { moveAssessmentScene } from '../lib/assessment-motion';
 
 const allChapters = [
   {key:'overview',label:'Visão geral',next:'Interpretar os controles'},
@@ -127,10 +128,23 @@ export function AssessmentJourney({model,onDownload,busy,disabled=false,extra,sy
  const getChapter=():JourneyChapter=>{if(!syncHash||typeof window==='undefined')return 'overview';const key=location.hash.slice(1);if(key==='impact')return 'findings';if(key==='details')return 'findings';return chapters.find(c=>c.key===key)?.key||'overview'};
  const [chapter,setChapter]=useState<JourneyChapter>(getChapter);
  const [selectedId,setSelectedId]=useState('');
- const node=useRef<HTMLDivElement>(null), last=useRef(0), motion=useRef<Animation|null>(null);
+ const node=useRef<HTMLDivElement>(null);
+ const currentChapter=useRef(chapter);
+ useLayoutEffect(()=>{currentChapter.current=chapter},[chapter]);
  const index=Math.max(0,chapters.findIndex(c=>c.key===chapter));
- const nav=(key:JourneyChapter)=>{if(key===chapter)return;if(key!=='findings')setSelectedId('');setChapter(key);if(syncHash)history.pushState(null,'',location.pathname+location.search+'#'+key);if(window.scrollY>0)window.scrollTo({top:0,behavior:'instant'});};
- useEffect(()=>{if(!syncHash)return;const update=()=>setChapter(getChapter());window.addEventListener('popstate',update);window.addEventListener('hashchange',update);return()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update)}},[syncHash,model.mode]);
+ const nav=(key:JourneyChapter,controlId?:string,fromHistory=false)=>{
+   const current=currentChapter.current;
+   if(key===current)return;
+   const backward=chapters.findIndex(c=>c.key===key)<chapters.findIndex(c=>c.key===current);
+   moveAssessmentScene(backward,()=>{
+     if(key===currentChapter.current)return;
+     if(key!=='findings')setSelectedId('');
+     else if(controlId!==undefined)setSelectedId(controlId);
+     setChapter(key);
+     if(syncHash&&!fromHistory)history.pushState(null,'',location.pathname+location.search+'#'+key);
+   },true,true);
+ };
+ useEffect(()=>{if(!syncHash)return;const update=()=>nav(getChapter(),undefined,true);window.addEventListener('popstate',update);window.addEventListener('hashchange',update);return()=>{window.removeEventListener('popstate',update);window.removeEventListener('hashchange',update)}},[syncHash,model.mode]);
  // Minimum height only: anchor the navigation in the viewport without clipping
  // or making a nested scroll region. Longer accessibility content reflows normally.
  useLayoutEffect(()=>{
@@ -144,13 +158,13 @@ export function AssessmentJourney({model,onDownload,busy,disabled=false,extra,sy
    for(const el of [host?.querySelector('.v15-toolbar'),footer,host?.closest('.cs')?.querySelector('.cs-head'),host?.parentElement?.querySelector('.v-status'),document.querySelector('.review-toolbar')])if(el)observer.observe(el);
    window.addEventListener('resize',fit);return()=>{observer.disconnect();window.removeEventListener('resize',fit)};
  },[chapter]);
- useLayoutEffect(()=>{const target=node.current;const before=last.current;last.current=index;motion.current?.cancel();if(!target||before===index||matchMedia('(prefers-reduced-motion: reduce)').matches)return;motion.current=target.animate([{transform:'translateX('+(index>before?72:-72)+'px)',opacity:.62},{transform:'translateX(0)',opacity:1}],{duration:1350,easing:'cubic-bezier(.25,.6,.25,1)'});return()=>motion.current?.cancel()},[index]);
+
  const next=chapters[index+1];
  const nextLabel=next?.key==='findings'?'Interpretar os controles':next?.key==='connections'?'Explorar as conexões':next?.key==='priorities'?'Conhecer as prioridades':next?.key==='actions'?'Ver próximos passos':'Concluir diagnóstico';
  return <div className={'v15-journey '+(syncHash?'v15-live':'v15-preview')} data-pdf-ignore="true">
    <div className="v15-toolbar"><nav className="result-index v15-index" aria-label="Capítulos do diagnóstico">{chapters.map(c=><button type="button" key={c.key} aria-current={chapter===c.key?'step':undefined} onClick={()=>nav(c.key)}>{c.label}{c.key==='completion'&&<CheckCircle2 size={15}/>}</button>)}</nav><div className="v15-tools">{extra}<JourneyDownload onDownload={onDownload} busy={busy} disabled={disabled}/></div></div>
    <div className="v15-scene" ref={node} data-chapter={chapter} key={chapter}>
-     {chapter==='overview'&&<Orbit model={model} onExplore={id=>{setSelectedId(id);nav('findings')}}/>}
+     {chapter==='overview'&&<Orbit model={model} onExplore={id=>nav('findings',id)}/>}
      {chapter==='findings'&&<Orbit model={model} chapter="findings" initialId={selectedId} guide={guide} renderDetail={c=><ControlReading key={c.id} model={model} control={c}/>}/>}
      {chapter==='connections'&&<Connections model={model}/>}
      {chapter==='priorities'&&<Priorities model={model}/>}
