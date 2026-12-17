@@ -1,4 +1,5 @@
 import { useState, useLayoutEffect, useEffect, useRef, type ReactNode } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { Moon, Sun, ArrowRight } from "lucide-react";
 import "./stage.css";
 import { moveAssessmentScene } from '../lib/assessment-motion';
@@ -50,10 +51,10 @@ export function Stage({
   back?: boolean;
   label: string;
 }) {
-  const [dark, set] = useState(()=>{try{return localStorage.getItem("assessment-theme")==="dark"}catch{return false}});
+  const [dark, set] = useState(false);
   const surface = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     try {
       set(localStorage.getItem("assessment-theme") === "dark");
     } catch {}
@@ -163,29 +164,32 @@ export function Intro({
   mode?: string | undefined;
   choose: () => void;
 }) {
+  const navigate = useNavigate();
+  const {search} = useLocation();
+  const executiveUrl = "/executive" + search;
   return (
     <Stage label="Segurança digital">
-      <div key={mode || "home"} className="cs-hero">
+      <div key={mode || "home"} className="cs-hero" data-intro-mode={mode ? "executive" : "home"}>
         <div>
-          <small>Diagnóstico de segurança</small>
+          <small>{mode ? "Diagnóstico executivo · 2 minutos" : "Diagnóstico de segurança"}</small>
           <h1>
             {mode ? (
               <>
-                Antes de
+                Clareza para
                 <br />
-                <em>começar.</em>
+                <em>decidir.</em>
               </>
             ) : (
               <>
-                Como está a<br />
-                <em>sua proteção?</em>
+                Sua empresa está<br />
+                <em>realmente protegida?</em>
               </>
             )}
           </h1>
           <p>
             {mode
-              ? mode + " · Responda com o que você sabe hoje."
-              : "Descubra o que já ajuda sua empresa e onde vale agir primeiro. Ao final, receba seu relatório em PDF."}
+              ? "Em poucas perguntas, entenda quais riscos merecem atenção e por onde começar. Receba um relatório executivo para orientar suas próximas decisões."
+              : "Descubra possíveis falhas na sua proteção, entenda o que merece atenção e saiba por onde começar. Ao final, receba um relatório personalizado em PDF."}
           </p>
         </div>
         <div className="cs-path">
@@ -207,17 +211,21 @@ export function Intro({
             </>
           ) : (
             <>
-              <a href={"/executive" + (typeof location === "undefined" ? "" : location.search)}>
+              <a href={executiveUrl} onClick={event => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                void navigate(executiveUrl, {motion:"forward"});
+              }}>
                 <b>2 min</b>
                 <span>
-                  <strong>Executivo</strong>Impacto de uma parada, acessos e recuperação.
+                  <strong>Essencial</strong>Uma visão rápida da segurança da sua empresa, com os principais pontos de atenção e recomendações práticas. Sem exigir conhecimento técnico.
                 </span>
                 <ArrowRight />
               </a>
               <button onClick={choose}>
                 <b>5 min</b>
                 <span>
-                  <strong>Completo</strong>Rede, computadores, backup e resposta da TI.
+                  <strong>Completo</strong>Quer ir além? Responda perguntas mais detalhadas e receba uma análise aprofundada do seu ambiente, com recomendações e referências técnicas.
                 </span>
                 <ArrowRight />
               </button>

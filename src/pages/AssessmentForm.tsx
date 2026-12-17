@@ -1,3 +1,4 @@
+import { formatBrazilPhone } from '../lib/phone-format';
 import { Stage, moveStep } from '../components/Stage';
 import { EDGE_OPTIONS, edgeEquipment, toggleEdge } from '../../supabase/functions/_shared/diagnostic-story.ts';
 import { Children, createContext, useContext, useLayoutEffect, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -224,7 +225,7 @@ export default function AssessmentForm() {
       if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
 
       const submission = saveSubmission(a);
-      nav(`/resultado?id=${submission.id}&success=true${delivery.notified?"":"&mail=pending"}`);
+      await nav(`/resultado?id=${submission.id}&success=true${delivery.notified?"":"&mail=pending"}`, {motion:"forward"});
     } catch (error) {
       console.error('Falha ao concluir assessment:', error);
       alert('Não foi possível enviar o diagnóstico neste momento. Suas respostas continuam salvas neste dispositivo.');
@@ -329,7 +330,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
                   <Field label="Seu nome"><input className={input} value={a.contactName} onChange={(e) => set('contactName', e.target.value)} placeholder="Digite seu nome" /></Field>
                 </QuestionPair>
                 <QuestionPair>
-                  <Field label="Telefone"><input type="tel" maxLength={32} autoComplete="tel" className={input} value={a.contactPhone??''} onChange={e=>set('contactPhone',e.target.value)}/></Field>
+                  <Field label="Telefone"><input type="tel" maxLength={32} autoComplete="tel" className={input} placeholder="(81)-99456-6945" value={a.contactPhone??''} onChange={e=>set('contactPhone',formatBrazilPhone(e.target.value))}/></Field>
                   <Field label="Cargo"><input className={input} value={a.contactRole} onChange={(e) => set('contactRole', e.target.value)} placeholder="Ex.: Analista de TI" /></Field>
                   <Field label="E-mail"><input className={input} type="email" value={a.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} placeholder="nome@empresa.com.br" /></Field>
                 </QuestionPair>
@@ -839,7 +840,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
           <button
             className="flex items-center gap-2 rounded-xl px-4 py-3 text-slate-300 transition hover:bg-slate-800/60 disabled:cursor-not-allowed disabled:opacity-30"
             disabled={isSubmitting}
-            data-back onClick={step===0&&panel===0&&active===0?()=>window.location.assign('/'):()=>moveStep(true,goBack)}
+            data-back onClick={step===0&&panel===0&&active===0?()=>void nav('/',{motion:'back'}):()=>moveStep(true,goBack)}
           >
             <ArrowLeft size={18} />Voltar
           </button>
@@ -871,7 +872,7 @@ return (<Stage label="Diagnóstico completo" position={panelCounts.slice(0,step)
       </div>
 
       {isSubmitting && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/72 px-4 backdrop-blur-[2px]" role="status" aria-live="polite">
+        <div className="v-assessment-submit-overlay fixed inset-0 z-50 grid place-items-center bg-slate-950/72 px-4 backdrop-blur-[2px]" role="status" aria-live="polite">
           <div className="w-full max-w-sm rounded-2xl border border-cyan-300/[0.12] bg-[#081426]/95 p-7 text-center shadow-2xl shadow-slate-950/60">
             <div className="mx-auto grid h-12 w-12 place-items-center rounded-full border border-teal-500/20 bg-teal-500/10">
               <Loader2 className="animate-spin text-teal-300" size={24} />

@@ -12,6 +12,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { moveAssessmentRoute } from "./assessment-motion";
 
 function splitTo(to: string): { pathname: string; search: Record<string, string> } {
   const [pathname, query = ""] = to.split("?");
@@ -40,9 +41,16 @@ export function Link({ to, children, replace, ...rest }: LinkProps) {
 
 export function useNavigate() {
   const navigate = useRouterNavigate();
-  return (to: string, opts?: { replace?: boolean }) => {
+  return (to: string, opts?: { replace?: boolean; motion?: "forward" | "back" }) => {
     const { pathname, search } = splitTo(to);
-    navigate({ to: pathname, search, replace: opts?.replace } as never);
+    const run = () => navigate({ to: pathname, search, replace: opts?.replace } as never);
+    const selector = ({
+      "/": '[data-intro-mode="home"]',
+      "/executive": '[data-intro-mode="executive"]',
+      "/diagnostico": ".cs-form",
+      "/resultado": ".v15-journey",
+    } as Record<string, string>)[pathname];
+    return opts?.motion && selector ? moveAssessmentRoute(opts.motion === "back", run, selector) : run();
   };
 }
 

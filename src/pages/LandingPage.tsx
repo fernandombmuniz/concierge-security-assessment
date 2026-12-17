@@ -60,8 +60,7 @@ export default function LandingPage() {
         consentAt: new Date().toISOString(),
       });
 
-      sessionStorage.setItem('concierge-assessment-route-transition', '1');
-      navigate('/diagnostico', { replace: true });
+      await navigate('/diagnostico', { replace: true, motion: 'forward' });
     } catch (error) {
       console.error('Falha ao iniciar assessment:', error);
       alert(
@@ -74,8 +73,8 @@ export default function LandingPage() {
   if(entryReady&&!chosen)return <Intro choose={()=>moveStep(false,()=>setChosen(true))}/>;
   return <Stage label="Diagnóstico completo">
     {!entryReady ? <div role="status" className="v13-loading">Preparando seu diagnóstico…</div> : <div className="v13-intro">
-      <div><button type="button" className="v13-privacy" onClick={()=>moveStep(true,()=>setChosen(false))}>← Escolher outro diagnóstico</button><small>Diagnóstico técnico · 5 minutos</small><h1>Entenda como os principais controles de segurança funcionam na prática.</h1><p>Uma avaliação de rede, computadores, continuidade, acessos e capacidade de resposta, voltada para profissionais de TI.</p></div>
-      <div><h2>Ao final, você recebe</h2><ul>{['Visão consolidada dos controles e da operação','Pontos que merecem validação técnica','Próximos passos para fortalecer a proteção','Relatório personalizado para compartilhar'].map(item=><li key={item}><CheckCircle2 size={19}/>{item}</li>)}</ul>
+      <div><button type="button" className="v13-privacy" onClick={()=>moveStep(true,()=>setChosen(false))}>← Escolher outro diagnóstico</button><small>Diagnóstico técnico · 5 minutos</small><h1>Conheça as prioridades de proteção do seu ambiente.</h1><p>Identifique o que já funciona, onde há lacunas e quais controles precisam ser validados. Uma leitura técnica baseada nas informações do seu ambiente.</p></div>
+      <div><h2>Ao final, você recebe</h2><ul>{['Visão integrada dos controles de segurança','Pontos de atenção e prioridades técnicas','Recomendações com referências de segurança','Relatório personalizado em PDF'].map(item=><li key={item}><CheckCircle2 size={19}/>{item}</li>)}</ul>
       <label className="v13-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>Li e estou ciente de que as informações serão usadas para gerar este diagnóstico e apoiar o acompanhamento comercial. Evite informar senhas, documentos pessoais ou dados sensíveis.</span></label>
       <button type="button" className="v13-privacy" onClick={()=>setPrivacyOpen(v=>!v)} aria-expanded={privacyOpen}>Ver detalhes sobre privacidade <ChevronDown size={17}/></button>
       {privacyOpen&&<p>Finalidade: gerar o diagnóstico, o resultado e permitir o acompanhamento da equipe responsável. Retenção: rascunhos por até 7 dias, diagnósticos concluídos por até 15 dias e link interno por até 5 dias.</p>}

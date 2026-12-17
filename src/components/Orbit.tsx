@@ -1,3 +1,4 @@
+import { moveAssessmentScene } from "../lib/assessment-motion";
 import {decision,insight} from '../lib/decision-reading';
 import { useState, type ReactNode } from "react";
 import { MousePointerClick, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
@@ -187,7 +188,7 @@ export function Orbit({
     {!overview&&<article className="v15-orbit-reading" aria-live="polite">
       <div className="v15-focus-line"><span>{name(current||item.area)}</span><span className={'v15-state '+item.state}>{labels[states.indexOf(item.state)]}</span></div>
       {guide.length>0&&<div className="v16-guide">
-       {guided?<><div className="v15-pager" aria-label="Destaques do diagnóstico"><button type="button" disabled={guideIndex===0} aria-label="Destaque anterior" onClick={()=>setGuideIndex(i=>i-1)}><ChevronLeft size={20}/></button><span><b>Destaque {guideIndex+1} de {guide.length}</b></span><button type="button" disabled={guideIndex>=guide.length-1} aria-label="Próximo destaque" onClick={()=>setGuideIndex(i=>i+1)}><ChevronRight size={20}/></button></div><button type="button" className="v15-text-button" onClick={explore}>Explorar todos os {all.length} controles</button></>:<button type="button" className="v15-text-button" onClick={()=>{setGuideIndex(0);setGuided(true)}}>Voltar aos destaques</button>}
+       {guided?<><div className="v15-pager" aria-label="Destaques do diagnóstico"><button type="button" disabled={guideIndex===0} aria-label="Destaque anterior" onClick={()=>moveAssessmentScene(true,()=>setGuideIndex(i=>Math.max(0,i-1)))}><ChevronLeft size={20}/></button><span><b>Destaque {guideIndex+1} de {guide.length}</b></span><button type="button" disabled={guideIndex>=guide.length-1} aria-label="Próximo destaque" onClick={()=>moveAssessmentScene(false,()=>setGuideIndex(i=>Math.min(guide.length-1,i+1)))}><ChevronRight size={20}/></button></div><button type="button" className="v15-text-button" onClick={()=>moveAssessmentScene(false,explore)}>Explorar todos os {all.length} controles</button></>:<button type="button" className="v15-text-button" onClick={()=>moveAssessmentScene(true,()=>{setGuideIndex(0);setGuided(true)})}>Voltar aos destaques</button>}
       </div>}
       {!guided&&list.length>1&&<div className="v15-paging" aria-label="Controles desta dimensão">{list.map((c,i)=><button type="button" key={c.id} aria-pressed={item.id===c.id} title={c.title} aria-label={c.title} onClick={()=>focus(c.id)}>{String(i+1).padStart(2,'0')}</button>)}<span>{list.indexOf(item)+1} de {list.length} controles</span></div>}
       <div className="v15-reveal" key={item.id}>{renderDetail(item)}</div>

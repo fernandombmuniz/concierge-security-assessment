@@ -635,7 +635,7 @@ export default function ClientResults() {
 
             <button
               onClick={() =>
-                navigate('/diagnostico')
+                void navigate('/diagnostico',{motion:'forward'})
               }
               className="mt-6 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 font-semibold text-white transition hover:bg-teal-500"
             >
@@ -695,7 +695,7 @@ export default function ClientResults() {
 
             <button
               onClick={() =>
-                navigate('/diagnostico')
+                void navigate('/diagnostico',{motion:'forward'})
               }
               className="mt-6 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-6 py-3 font-semibold text-white transition hover:bg-teal-500"
             >
@@ -1052,7 +1052,7 @@ export default function ClientResults() {
             </div>
           )}
 
-        <AssessmentJourney model={buildFullAssessmentReport(draftData, contactState.contact)} onDownload={handleDownloadReport} busy={isPdfGenerating} disabled={contactState.loading} extra={<><InternalBriefingButton token={internalReportToken}/><a className="v15-quiet-link" href="/">Início</a></>}/>
+        <AssessmentJourney model={buildFullAssessmentReport(draftData, contactState.contact)} onDownload={handleDownloadReport} busy={isPdfGenerating} disabled={contactState.loading} extra={<><InternalBriefingButton token={internalReportToken}/><a className="v15-quiet-link" href="/" onClick={event=>{if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;event.preventDefault();void navigate("/",{motion:"back"});}}>Início</a></>}/>
 
 
       </div>

@@ -1,4 +1,7 @@
 import { AssessmentJourney } from '../components/AssessmentJourney';
+import { useNavigate } from "react-router-dom";
+import { moveAssessmentCommit } from "../lib/assessment-motion";
+import { formatBrazilPhone } from "../lib/phone-format";
 import { Stage, Intro, moveStep } from "../components/Stage";
 import InternalBriefingButton from "../components/InternalBriefingButton";
 import { useReportContact } from "../lib/report-contact";
@@ -380,6 +383,7 @@ function executiveTransitionCopy(nextChapter: ExecutiveResultChapter | undefined
 }
 
 export default function ExecutiveAssessmentPreview() {
+  const navigate = useNavigate();
   const [started, setStarted] = useState(false);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [back, direction] = useState(false);
@@ -601,8 +605,8 @@ export default function ExecutiveAssessmentPreview() {
         throw new Error("A API não retornou uma sessão válida.");
       }
 
-      setRemoteSession({ assessmentId: response.assessmentId, editToken: response.publicToken });
-      setStarted(true);
+      const session = { assessmentId: response.assessmentId, editToken: response.publicToken };
+      await moveAssessmentCommit(false, () => { setRemoteSession(session); setStarted(true); });
     } catch (error) {
       console.error("Falha ao iniciar diagnóstico executivo:", error);
       setRemoteStatus(
@@ -682,6 +686,7 @@ export default function ExecutiveAssessmentPreview() {
         },
       });
 
+      await moveAssessmentCommit(false, () => {
       setCompleted(true);
       if (response.notification?.sent || response.notification?.alreadySent) {
         setEmailPending(false);
@@ -696,6 +701,7 @@ export default function ExecutiveAssessmentPreview() {
           "Seu diagnóstico foi salvo e o relatório está disponível. O encaminhamento à Concierge ainda não foi confirmado. Você pode tentar novamente sem refazer as respostas.",
         );
       }
+      });
     } catch (error) {
       console.error("Falha ao concluir diagnóstico executivo:", error);
       setRemoteStatus("Não foi possível concluir e enviar o diagnóstico. Tente novamente.");
@@ -808,7 +814,7 @@ export default function ExecutiveAssessmentPreview() {
     return (
       <Intro
         mode="Executivo · 2 min"
-        choose={() => window.location.assign("/" + window.location.search)}
+        choose={() => void navigate("/" + window.location.search, {motion:"back"})}
       >
         <div>
           {" "}
@@ -932,7 +938,7 @@ export default function ExecutiveAssessmentPreview() {
                     </span>
                   )}
                 </label>
-                <label>Telefone<input className={inputClass} type="tel" autoComplete="tel" maxLength={32} value={answers.contactPhone} onChange={e=>set("contactPhone",e.target.value)}/></label>
+                <label>Telefone<input className={inputClass} type="tel" autoComplete="tel" maxLength={32} placeholder="(81)-99456-6945" value={answers.contactPhone} onChange={e=>set("contactPhone",formatBrazilPhone(e.target.value))}/></label>
               </div>
               </>)}{step===1 && (<><h1>Qual é o tamanho da sua operação?</h1><div className="v-environment">
                 <div className="mb-4">

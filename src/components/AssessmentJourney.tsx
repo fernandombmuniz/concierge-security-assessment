@@ -65,7 +65,7 @@ function ControlReading({model:m,control:c}:{model:AssessmentReportModel;control
  </>;
 }
 function Pager({index,total,setIndex}:{index:number;total:number;setIndex:(n:number)=>void}){
- return <div className="v15-pager" aria-label="Navegação entre análises"><button type="button" disabled={index===0} onClick={()=>setIndex(index-1)} aria-label="Anterior"><ChevronLeft size={22}/></button><span>{String(index+1).padStart(2,'0')} / {String(total).padStart(2,'0')}</span><button type="button" disabled={index===total-1} onClick={()=>setIndex(index+1)} aria-label="Próximo"><ChevronRight size={22}/></button></div>;
+ return <div className="v15-pager" aria-label="Navegação entre análises"><button type="button" disabled={index===0} onClick={()=>moveAssessmentScene(true,()=>setIndex(index-1))} aria-label="Anterior"><ChevronLeft size={22}/></button><span>{String(index+1).padStart(2,'0')} / {String(total).padStart(2,'0')}</span><button type="button" disabled={index===total-1} onClick={()=>moveAssessmentScene(false,()=>setIndex(index+1))} aria-label="Próximo"><ChevronRight size={22}/></button></div>;
 }
 function Priorities({model:m}:{model:AssessmentReportModel}){
  const r=reportNarrative(m), items=r.priorities.length?r.priorities:r.favorable;
